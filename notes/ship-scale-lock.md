@@ -9,20 +9,46 @@ hand in the disassembly, 0x1418856a0, the dot at 0x1418857c1..0x14188580c, the t
 multi-lock's radar query: the research agent's reading). With the axis 0.77 long the dot can't exceed 0.77, so every
 target reads as at least 39.6 degrees off the nose.
 
-**What was built** (sws_probe.cpp, "Lock-ons on a resized ship"): as the blueprint loads, after the root part is
-scaled, the scale is pushed through the components the tests read: every StarshipWeaponComponentData,
-TargetComputerComponentData and RadarTargetComponentData under the root part (ClassInfos 0x144a079c0, 0x144a4d940,
-0x144a05710) gets its axes divided by s, and each of its children gets its axes and translation multiplied by s. Each
-of those components then has unit world axes at its scaled place, and everything under it keeps the world size and
-place it had (fire points, the computer's meshes). This is fix option 1 below, widened to the targeting computer and
-done as a push-through, so nothing under a weapon moves. `lock_log=1` under `[server]` logs, per weapon every 5 s, the
-cone tests and passes, the forward axis's length the test read, and the last test's numbers.
+**What is built** (sws_probe.cpp, "Lock-ons on a resized ship"): as the blueprint loads, after the root part is
+scaled, the scale is pushed through the components the tests read: every StarshipWeaponComponentData and
+RadarTargetComponentData under the root part (ClassInfos 0x144a079c0, 0x144a05710) gets its axes divided by s, and
+each of its children gets its axes and translation multiplied by s. Each of those components then has unit world axes
+at its scaled place, and what hangs under it keeps the world size and place it had (the fire points). This is fix
+option 1 below, done as a push-through, so nothing under a weapon moves. The targeting computer is left alone (see
+the flight below).
 
-**Still inferred:** that the component at `[firing+0x190]` is the weapon component (so that the weapons are what the
-target-lock test reads). `lock_log` shows the axis length the test actually reads: 1.000 on a resized ship means the
-fix reached it.
+`lock_log=1` under `[server]` logs every 5 s:
+- per weapon whose cone test ran (hook on 0x1418856a0): the tests and passes, the forward axis's length the test
+  read, and the last test's numbers;
+- per multi-lock weapon (hook on its acquisition, 0x14187b610): how often it looked for targets, and the length of
+  the radar target's forward axis it builds its query from.
 
-Not flown yet.
+## Flown
+
+**2026-12-02, the first build** (it also pushed the scale through the TargetComputerComponentData; Y-wing at 0.78,
+TIE Reaper at 0.83; probe_logs/server_20261202_181509 and _182004). Pseudo: Goliaths and proton torpedoes locked from
+the Y-wing; multi-lock missiles never locked; the Reaper's ion missiles locked the corvette and the cruisers but not
+AI creep. The log:
+- Y-wing: the cone test read a forward axis of 1.000 and passed (8, 10 and 16 degree cones). So the component at
+  `[firing+0x190]` is the weapon component, which had been inferred.
+- Reaper: the cone test read 0.830 all match, with dots up to 0.830. Most of its passes are in 5 s tallies whose last
+  test had the capital-ship shortcut set or its distance filled in (the corvette, the cruisers); the tally keeps only
+  the last test's state, so it can't show that for every pass.
+
+**What that showed: the game doesn't apply the targeting computer's transform.** In the Reaper the weapons sit under
+the computer. The first build gave the computer axes / s, then its children (the weapons) x s, then each weapon / s:
+the weapon's own axes came out at 1, and its world axes would be 1 only if the computer's 1/s were applied. The test
+read s, so it isn't. The Y-wing's weapons sit beside the computer, so they were right; its radar target sits under
+the computer and was left at s the same way, which is why multi-lock (the radar target's matrix, through the same
+kind of slot getter, 0x14169b400) never locked. The computer's other children had been shrunk by another s for
+nothing (client meshes, and the Reaper's weapons' own offsets).
+
+**The correction:** the computer is not touched. A weapon or radar target gets axes / s wherever it sits, which is
+right whether or not the component above it contributes a transform, as long as that component's own axes are the
+identity (they are, in every blueprint read: Y-wing, TIE fighter, TIE Reaper and their AI versions).
+
+Not flown since the correction. Cluster missiles are untried (Pseudo: their lock works like the common one, but
+stacks several locks on one target).
 
 ---
 

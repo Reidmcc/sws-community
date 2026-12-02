@@ -46,5 +46,6 @@ refused at connect.
 ## Diagnostics
 
 - `lock_log=1` under `[server]` in `server.ini`: every 5 seconds, for each lock-on weapon whose cone test ran, how many
-  tests ran and passed, the length of the forward axis the test read (1 on a stock ship), and the last test's numbers.
+  tests ran and passed, the length of the forward axis the test read (1 on a stock ship), and the last test's numbers;
+  and for each multi-lock weapon, how often it looked for targets and the length of the axis it looked along.
   It's for checking lock-ons on a resized ship (issue #50); the research is in `notes/ship-scale-lock.md`.
