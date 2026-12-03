@@ -4279,7 +4279,9 @@ static void autostart_tick() {
         if (!ready) return;
         bool eaIn = ea && now - (ea > ready ? ea : ready) >= 1500, late = now - ready >= 30000;
         if (!eaIn && !late) return;
-        if (!eaIn && !g_asLateNoted) { g_asLateNoted = true; status("autostart: no loadouts from EA 30 s after the main menu; starting anyway"); }
+        // only when EA sent none: loadouts that came in the last second and a half before the 30 s mark aren't "none"
+        // (flown 2026-12-02: they arrived 0.13 s before it, and this line contradicted the start line after it)
+        if (!ea && !g_asLateNoted) { g_asLateNoted = true; status("autostart: no loadouts from EA 30 s after the main menu; starting anyway"); }
     }
     uint64_t mgr = 0, basic = 0;
     if (const char* why = autostart_blocker(mgr, basic)) {
