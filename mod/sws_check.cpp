@@ -258,7 +258,7 @@ static int check(const std::wstring& path, const std::wstring& source) {
         if (sameEa) out("=> The SAME BUILD as the EA app copy the mod supports. Its code is encrypted on disk, so there are no addresses to\n"
                         "   check here; the mod checks every one as the game runs. Start it with the EA app running and signed in.\n");
         else out("=> Its header is the EA app build's that the mod supports, but the file differs from the copy it was tested with\n"
-                 "   (EA's launch wrapper may have been updated). The mod should run on it; please tell us how it goes (issue #17).\n");
+                 "   (EA's launch wrapper may have been updated). The mod should run on it; please tell us how it goes (a new issue on the project page).\n");
         out("\n"); UnmapViewOfFile(base); CloseHandle(m); CloseHandle(f);
         return sameEa ? 0 : 1;
     }
@@ -318,7 +318,7 @@ int wmain(int argc, wchar_t** argv) {
     if (found.empty()) out("Couldn't find starwarssquadrons.exe. Drag it onto sws_check.exe, or run: sws_check.exe \"<path to starwarssquadrons.exe>\"\n");
     for (auto& c : found) { int r = check(c.path, c.source); if (r > worst) worst = r; }
     out("Report saved to %s\n", narrow(rp).c_str());
-    out("If you're helping with issue #17, attach that file to the issue: https://github.com/Reidmcc/sws-community/issues/17\n");
+    out("If a copy here isn't one the mod supports, attach that file to a new issue: https://github.com/Reidmcc/sws-community/issues\n");
     if (g_report) fclose(g_report);
     if (pause) { printf("\nPress Enter to close.\n"); getchar(); }
     return worst < 0 ? 4 : worst;
