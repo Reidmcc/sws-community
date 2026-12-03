@@ -243,6 +243,7 @@ static CreepPhase g_creepPh[2];
 static bool g_creepLog;   // [server] creep_log: log the creep squadrons' target-score lookups (diagnostic)
 static bool g_fireLog;    // [server] fire_log: log, per bomber creep, how often the AI let it fire at its target and why not (h_fire)
 static bool g_lockLog;    // [server] lock_log: log what the target-lock cone test reads, per weapon (h_lockcone; issue #50)
+static bool g_primaryProto;   // [server] primary_prototype: the X-wing's burst cannon on the Y-wing (a test switch; see primary_proto_partition)
 static bool g_trackLog;   // [server] track_log: record each bomber creep's position and its target's, twice a second (creep_track)
 // 0 offense, 1 face-off (and transition, overtime), 2 defense, for a faction (0 Rebel, 1 Imperial) in a FrontlineIndex
 // phase: 0/1 the Rebel zones (Imperial offense), 3/4 the Imperial zones (Rebel offense)
@@ -820,6 +821,10 @@ static void read_server_ini() {
       g_trackLog = GetPrivateProfileIntW(L"server", L"track_log", 0, ini) != 0;
       g_fireLog = GetPrivateProfileIntW(L"server", L"fire_log", 0, ini) != 0;
       g_lockLog = GetPrivateProfileIntW(L"server", L"lock_log", 0, ini) != 0;
+      g_primaryProto = GetPrivateProfileIntW(L"server", L"primary_prototype", 0, ini) != 0;
+      if (g_primaryProto && !g_creepPool) g_creepPool = (uint8_t*)VirtualAlloc(nullptr, 1 << 20, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+      if (g_primaryProto) status("server: primary_prototype=1: the Y-wing's hangar also offers the X-wing's burst cannon, and its primary's "
+                                 "barrel list is doubled (a test switch, not in the fingerprint)");
       g_loadoutLog = GetPrivateProfileIntW(L"server", L"loadout_log", 0, ini) != 0;
       g_localLoadouts = GetPrivateProfileIntW(L"server", L"local_loadouts", 1, ini) != 0;
       { wcscpy_s(g_ldPath, ini); wchar_t* s3 = wcsrchr(g_ldPath, L'\\'); if (s3) wcscpy_s(s3 + 1, MAX_PATH - (s3 + 1 - g_ldPath), L"loadouts.txt");
@@ -2193,6 +2198,30 @@ static void extra_apply() {
             }
         }
     }
+    // primary_prototype (a test switch, 2026-12-02): the Y-wing also offers the X-wing's burst cannon, a primary (slot
+    // type 0). The rest of this function is about countermeasures and auxiliaries only.
+    if (g_primaryProto) {
+        const int s = 1, o = 0; uint64_t src = 0; bool has = false;
+        for (int l = 0; l < 2; l++) {
+            uint64_t arr = g_extraOrig[o][l], mine = g_extraOrig[s][l];
+            for (uint32_t k = 0; k < list_n(arr) && k < 512; k++) {
+                uint64_t c = rd<uint64_t>(arr, k * 8);
+                if (c && rd<uint64_t>(c, 8) == G(0x1449fc3f0) && rd<uint32_t>(c, 104) == 0 && rd<uint64_t>(c, 96) && !strcmp(safe_str(rd<uint64_t>(c, 48)), "burst")) src = c;
+            }
+            for (uint32_t k = 0; k < list_n(mine) && k < 512; k++) {
+                uint64_t c = rd<uint64_t>(mine, k * 8);
+                if (c && rd<uint32_t>(c, 104) == 0 && !strcmp(safe_str(rd<uint64_t>(c, 48)), "burst")) has = true;
+            }
+        }
+        if (!src || has) status("primary prototype: %s", !src ? "the X-wing's kit has no primary named burst; nothing added" : "the Y-wing already offers a primary named burst");
+        else {
+            if (!g_extraItems[s][0]) { uint64_t adl = g_extraOrig[s][0]; for (uint32_t j = 0; j < list_n(adl) && j < 512 && nn[s] < 600; j++) newAdd[s][nn[s]++] = rd<uint64_t>(adl, j * 8); }
+            if (na[s] < 64) {
+                add[s][na[s]++] = src; change[s] = true;
+                strcat_s(added[s], added[s][0] ? ", burst (xwing's, primary; the prototype)" : "burst (xwing's, primary; the prototype)");
+            }
+        }
+    }
     for (int s = 0; s < 10; s++) {   // nothing changes before every ship's lists are worked out
         if (!change[s]) continue;
         uint64_t t = g_extraKit[s];
@@ -2245,13 +2274,18 @@ static uint64_t __fastcall h_resolve(uint64_t pv, uint64_t kit, uint64_t outVec)
         uint64_t def = rd<uint64_t>(cust, 40);
         for (int i = 0; i < ne; i++) {
             uint32_t ty = ents[i][0], idx = ents[i][1], id = ents[i][2];
-            if ((ty != 1 && ty != 2) || !id || kit_lists_id(cust, id, false, 0)) continue;
+            if (ty > 2 || !id || kit_lists_id(cust, id, false, 0)) continue;
             int from = -1;
             for (int s = 0; s < 10 && from < 0; s++) if (g_extraKit[s] && kit_lists_id(g_extraKit[s], id, true, s)) from = s;
             if (from < 0) continue;
             // the kit's defaults of this kind, in order; the slot's own (its ordinal), unless another entry stores it
             uint32_t ds[8]; int nd = 0;
-            for (uint32_t k = 0; k < list_n(def) && k < 512 && nd < 8; k++) { uint64_t c = rd<uint64_t>(def, k * 8); if (ws_type(c) == ty) ds[nd++] = rd<uint32_t>(c, 0x20); }
+            for (uint32_t k = 0; k < list_n(def) && k < 512 && nd < 8; k++) {
+                uint64_t c = rd<uint64_t>(def, k * 8);
+                // a primary (type 0, since the primary prototype): the kit's default weapon slot configs of type 0
+                bool kind = ty ? ws_type(c) == ty : (c && rd<uint64_t>(c, 8) == G(0x1449fc3f0) && rd<uint64_t>(c, 96) && rd<uint32_t>(c, 104) == 0);
+                if (kind) ds[nd++] = rd<uint32_t>(c, 0x20);
+            }
             uint32_t pick = 0;
             for (int pass = 0; pass < 2 && !pick; pass++)
                 for (int d = 0; d < nd && !pick; d++) {
@@ -2264,7 +2298,7 @@ static uint64_t __fastcall h_resolve(uint64_t pv, uint64_t kit, uint64_t outVec)
                 int ship = -1; for (int s = 0; s < 10; s++) if (g_extraKit[s] == cust) ship = s;
                 status("loadouts: a %s loadout holds an item %s doesn't offer (id %u, %s's at load); its %s slot takes the default %u",
                        ship >= 0 ? kExtraShips[ship] : "?", ship >= 0 ? kExtraShips[ship] : "the ship", id, kExtraShips[from],
-                       ty == 1 ? "countermeasure" : idx ? "aux 2" : "aux 1", pick);
+                       ty == 0 ? "primary" : ty == 1 ? "countermeasure" : idx ? "aux 2" : "aux 1", pick);
             }
         }
         if (nf) { memcpy(copy, (void*)pv, sizeof copy); use = true; }
@@ -2273,6 +2307,39 @@ static uint64_t __fastcall h_resolve(uint64_t pv, uint64_t kit, uint64_t outVec)
     *(uint64_t*)(copy + 0x10) = (uint64_t)ents; *(uint64_t*)(copy + 0x18) = (uint64_t)ents + ne * 12ull;
     *(uint64_t*)(copy + 0x20) = (uint64_t)ents + sizeof ents;
     return o_resolve((uint64_t)copy, kit, outVec);
+}
+// primary_prototype (a test switch, 2026-12-02): can a ship carry another ship's primary weapon? Read in the game data:
+// a ship has one StarshipWeaponComponentData per weapon slot, and the mount points are the SHIP's: the component's
+// BarrelsLinkHashes (+136, an Int32 array, count at -4) names its barrel locators, and those names are the same on every
+// ship (laser barrels -1985304289, -1985304290, ...). A weapon config names no mount point. It has a barrel type, and a
+// firing pattern (StarshipWeaponFiringPattern: steps, each a list of BarrelIndices that fire together), and a barrel
+// index is a position in the ship component's list: the Y-wing's turret fires [[3],[4]] of its aux component's list,
+// the TIE fighter's burst cannon [[0,1]], the X-wing's [[0,1,2,3]]. So the X-wing's burst cannon on the Y-wing would
+// find the Y-wing's own two cannons at 0 and 1 and nothing at 2 and 3. The prototype doubles the Y-wing's primary list,
+// [a, b] -> [a, b, a, b], so 2 and 3 are its two cannons again; Barrels (+184, 2) is left, so its own weapons, which
+// have no pattern, should fire as before (not flown). Nothing here is measured yet: what the game does with an index
+// past the list, whether a doubled list is read as written, and what four bolts from two cannons look like.
+static void primary_proto_partition(uint64_t part) {
+    uint64_t insts = rd<uint64_t>(part, 0x20); uint16_t n = rd<uint16_t>(part, 0x28); bool ywing = false;
+    for (uint16_t i = 0; insts && i < n && !ywing; i++) {
+        uint64_t inst = rd<uint64_t>(insts, i * 8);
+        if (inst && rd<uint64_t>(inst, 8) == G(0x144ade220)) ywing = !_stricmp(name_leaf(inst), "starship_ywing");
+    }
+    if (!ywing) return;
+    int done = 0;
+    for (uint16_t i = 0; i < n; i++) {
+        uint64_t c = rd<uint64_t>(insts, i * 8);
+        if (!c || rd<uint64_t>(c, 8) != G(0x144a079c0)) continue;
+        uint64_t arr = rd<uint64_t>(c, 136);
+        if (list_n(arr) != 2 || rd<int32_t>(c, 184) != 2 || rd<int32_t>(arr, 0) != -1985304289 || rd<int32_t>(arr, 4) != -1985304290) continue;
+        uint64_t m = creep_alloc(16 + 4 * 4);
+        if (!m) { status("primary prototype: no memory for the Y-wing's barrel list"); return; }
+        *(uint32_t*)(m + 12) = 4;
+        for (int k = 0; k < 4; k++) *(int32_t*)(m + 16 + k * 4) = k & 1 ? -1985304290 : -1985304289;
+        if (write_u64(c + 136, m + 16)) done++;
+    }
+    status("primary prototype: starship_ywing loaded; %d weapon component%s (the primary: two laser barrels, Barrels 2) now list%s four barrels, its two twice",
+           done, done == 1 ? "" : "s", done == 1 ? "s" : "");
 }
 static void extra_items_partition(uint64_t part) {
     if (g_extraState) return;
@@ -2601,6 +2668,7 @@ static uint64_t __fastcall h_partnew(uint64_t store, uint64_t a2, uint64_t loade
     if (part && g_shipScaleOn) model_scale_partition(part);
     if (part && g_creepAggressive) creep_ai_partition(part);
     if (part) extra_items_partition(part);
+    if (part && g_primaryProto) primary_proto_partition(part);
     if (part && g_valuesOn) {
         uint16_t lo[kVeMaxRoots], hi[kVeMaxRoots]; ve_root_ranges(lo, hi);
         long inspected = 0, matched = ve_scan_partition(part, lo, hi, &inspected);
