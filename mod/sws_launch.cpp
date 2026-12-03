@@ -245,7 +245,7 @@ static int run(int argc, wchar_t** argv) {
     // stand-in test's, or sws_dump.dll, made for capturing a new build) is the caller's choice
     if (!showEnv && !_wcsicmp(dllName, L"sws_server.dll") && exe_build(target) == BUILD_UNKNOWN) {
         wprintf(L"%ls isn't a build of the game the mod knows: neither the Steam build nor the EA app build it supports.\n"
-                L"Run sws_check.exe beside this program to see what this copy is, and report it on the project page (issue #17).\n"
+                L"Run sws_check.exe beside this program to see what this copy is, and report it in a new issue on the project page.\n"
                 L"Nothing was started.\n", target);
         return 1;
     }

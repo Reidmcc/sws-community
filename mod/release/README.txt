@@ -9,11 +9,12 @@ This is early and experimental. Two-player Fleet Battles and co-op vs AI have be
 
 Before you start (please read)
 ------------------------------
-- You need your own copy of the game, from Steam or the EA app. Have it from Epic instead? Run sws_check.exe (it only
-  reads the game's exe) and attach its report to issue #17 on the project page: that tells us whether your copy is the
-  same build, the first step to supporting it.
-- The EA app's copy is new in this version. It has been tested in a custom match vs AI, with the mod's unlocks,
-  loadouts and creep settings working. Please tell us how it goes.
+- You need your own copy of the game, from Steam or the EA app. Bought it from the Epic Games Store? Epic hands the
+  install to the EA app, so what you have is the EA app's copy. If the launcher says it doesn't know your copy, run
+  sws_check.exe (it only reads the game's exe) and attach its report to a new issue on the project page.
+- The EA app's copy has been supported since v0.5.0, when it was tested in a custom match vs AI with the mod's
+  unlocks, loadouts and creep settings working. What has been added since is built for it too, but has mostly been
+  flown on Steam's copy only. Please tell us how it goes.
 - Known limitation on a new account: the loadout screens don't show the list of a loadout's components under it. Seen
   on a new EA account, where the game does the same without the mod; we think a new Steam account is the same. It
   seems to wait until the account has earned some customization. We

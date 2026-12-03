@@ -53,9 +53,11 @@ seconds in. The launcher gives it the environment the EA app would, and the runn
 ## Before you use it
 
 - **You need your own copy of the game,** from Steam or the EA app. This repository contains no game files or game
-  data. Epic's copy isn't supported yet: issue #17 collects reports from `sws_check.exe`.
-- **The EA app's copy is newly supported:** tested in a custom match vs AI, with the mod's unlocks, loadouts and creep
-  settings working. It needs the EA app running and signed in.
+  data. A copy bought from the Epic Games Store is the EA app's copy: Epic hands the install to the EA app, which
+  installs its own (seen with one purchase, December 2026).
+- **The EA app's copy is supported** (since v0.5.0): tested then in a custom match vs AI, with the mod's unlocks,
+  loadouts and creep settings working. What has been added since is built for it too, but has mostly been flown on
+  Steam's copy only. It needs the EA app running and signed in.
 - **Known limitation on a new account:** the loadout screens don't show the list of a loadout's components under it.
   Seen on a new EA account, where the game does the same without the mod; we think a new Steam account is the same. It
   seems to wait until the account has earned some customization.
