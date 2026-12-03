@@ -136,6 +136,13 @@ somewhere else (the weapon's own matrix, which the fix changed from 0.78 to 1), 
 The comparison that tells: the same resized ship on the build from before the fix
 (mod/build/backup_20261111_before_lock_fix/sws_server.dll) against this one.
 
+**Compared the same evening, and it is the game's own look.** Pseudo flew a normal-size Y-wing in the modded game and
+in the vanilla game launched through Steam, beside the resized one: "If you look closely at the lasers while you're
+drifting and pitching down they look like they're sometimes ... starting in front of your cockpit, and it's the same
+in the scaled, unscaled, and vanilla cases. I was overthinking it." So nothing visible about the bolts changes with
+ship size or with this fix. Not measured: the bolts' start to the 0.9 m the barrels moved, and what reads
+`UseBarrelTransform`. The pre-fix comparison wasn't flown and isn't needed for this.
+
 ---
 
 The research agent's findings, as written (static, read-only):
