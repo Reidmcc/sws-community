@@ -194,6 +194,42 @@ static const char* kExtraKits[10] = { "xwingt65", "ywing", "awing", "uwing", "bw
 static const bool kExtraNoShields[10] = { false, false, false, false, false, true, true, true, false, false };   // the 2-system TIEs
 static char g_extraItems[10][1024];
 static bool g_extraOn;
+// Primary weapons from other ships (Pseudo, 2026-12-02; flown as a prototype that day: the X-wing's burst cannon on the
+// Y-wing). An [extra_items] entry with a dot, "<source ship>.<item>", gives a ship another ship's primary: the source is
+// named because one name is a different weapon on each ship (the X-wing's charge cannon and the A-wing's). The rules, as
+// Pseudo set them: the same faction only (the other's bolts are the wrong colour); only the primaries listed here, the
+// ones not every ship has; not to a ship that has its own weapon of that name, except from the B-wing, whose weapons
+// (laser and ion together) are its own kind; and one weapon of a name per ship from the others, plus the B-wing's.
+// need: how many barrels the weapon's firing pattern reaches (its highest BarrelIndices entry + 1, read from the game
+// data, 2026-12-02; 0 = no pattern, it fires the ship's own barrels in turn). See primary_barrels_partition.
+struct ExtraPrim { int ship; const char* item; int need; };
+static const ExtraPrim kExtraPrims[] = {
+    { 0, "burst", 4 }, { 0, "auto_cannon_burst", 4 }, { 0, "charge_cannon", 4 },
+    { 1, "chain_gun", 0 }, { 1, "auto_cannon_chain_gun", 0 },
+    { 2, "charge_cannon", 2 }, { 2, "smg", 0 },
+    { 3, "auto_cannon_standard", 0 },
+    { 4, "factory_standard_prim_weap", 5 }, { 4, "auto_cannon_standard", 5 }, { 4, "chain_gun", 5 }, { 4, "auto_cannon_chain_gun", 5 },
+    { 5, "burst", 2 }, { 5, "auto_cannon_burst", 2 }, { 5, "charge_cannon", 2 },
+    { 6, "chain_gun", 0 }, { 6, "auto_cannon_chain_gun", 0 },
+    { 7, "charge_cannon", 4 }, { 7, "smg", 0 },
+    { 8, "auto_cannon_standard", 0 },
+    { 9, "burst", 6 }, { 9, "charge_cannon", 6 },
+};
+static int g_extraPrimNeed[10];   // the most barrels any primary given to the ship reaches (0 = none given, or none with a pattern)
+// "<source>.<item>" for a ship: its row in kExtraPrims if that ship may be given it, else -1
+static int extra_prim(int ship, const char* entry) {
+    const char* dot = strchr(entry, '.'); if (!dot || dot == entry || entry[0] == '-') return -1;
+    int src = -1;
+    for (int o = 0; o < 10; o++) if (strlen(kExtraShips[o]) == (size_t)(dot - entry) && !strncmp(kExtraShips[o], entry, dot - entry)) src = o;
+    if (src < 0 || src == ship || (src < 5) != (ship < 5)) return -1;
+    int row = -1; bool own = !strcmp(dot + 1, "factory_standard_prim_weap");   // every ship has its standard lasers
+    for (int i = 0; i < (int)(sizeof kExtraPrims / sizeof kExtraPrims[0]); i++) {
+        if (strcmp(kExtraPrims[i].item, dot + 1)) continue;
+        if (kExtraPrims[i].ship == src) row = i;
+        if (kExtraPrims[i].ship == ship) own = true;
+    }
+    return row >= 0 && (src == 4 || !own) ? row : -1;
+}
 // [creep] <faction>_pack<1-3> = <ship> (creep_scan): each creep pack's ship, an index into kCreepShips; 0 = the stock ship
 static const char* kCreepShips[2][4] = { { "xwing", "ywing", "awing", "uwing" }, { "tiefighter", "tiebomber", "tieinterceptor", "tiereaper" } };
 static const char* kCreepFaction[2] = { "rebel", "imperial" };
@@ -272,12 +308,13 @@ static int extra_normalize(int ship, const wchar_t* in, char* out, size_t cap) {
     char items[64][48]; int n = 0, dropped = 0; char cur[48]; int k = 0;
     for (const wchar_t* c = in;; c++) {
         bool end = !*c || *c == L',' || iswspace(*c);
-        if (!end) { wchar_t w = towlower(*c); if (k < 47 && ((w >= L'a' && w <= L'z') || (w >= L'0' && w <= L'9') || w == L'_' || w == L'(' || w == L')' || (w == L'-' && !k))) cur[k++] = (char)w; }
+        if (!end) { wchar_t w = towlower(*c); if (k < 47 && ((w >= L'a' && w <= L'z') || (w >= L'0' && w <= L'9') || w == L'_' || w == L'(' || w == L')' || w == L'.' || (w == L'-' && !k))) cur[k++] = (char)w; }
         else if (k) {
             cur[k] = 0; k = 0;
             if (!strcmp(cur, "-")) { if (!*c) break; continue; }
             bool skip = cur[0] != '-' && (!strcmp(cur, "aux_bwing_rotation") || !strcmp(cur, "sec_ionbeam") || !strcmp(cur, "beam") || !strcmp(cur, "laser_turret") ||
                         (!strcmp(cur, "aux_advancedpowersystem") && kExtraNoShields[ship]));
+            if (strchr(cur, '.')) skip = extra_prim(ship, cur) < 0;   // a primary, "<source>.<item>": only one this ship may be given
             if (skip) dropped++;
             for (int i = 0; i < n && !skip; i++) if (!strcmp(items[i], cur)) skip = true;
             if (!skip && n < 64) strcpy_s(items[n++], cur);
@@ -286,8 +323,22 @@ static int extra_normalize(int ship, const wchar_t* in, char* out, size_t cap) {
     }
     for (int i = 1; i < n; i++)   // sorted by byte, as the settings app sorts them (ordinal)
         for (int j = i; j > 0 && strcmp(items[j - 1], items[j]) > 0; j--) { char t[48]; strcpy_s(t, items[j]); strcpy_s(items[j], items[j - 1]); strcpy_s(items[j - 1], t); }
-    out[0] = 0;
-    for (int i = 0; i < n; i++) { if (i) strcat_s(out, cap, ","); strcat_s(out, cap, items[i]); }
+    // primaries: one weapon of a name from the other ships (the first in this order), plus the B-wing's
+    bool drop[64] = {};
+    for (int i = 0; i < n; i++) {
+        const char* di = strchr(items[i], '.'); if (!di || !strncmp(items[i], "bwing.", 6)) continue;
+        for (int j = 0; j < i && !drop[i]; j++) {
+            const char* dj = strchr(items[j], '.');
+            if (dj && !drop[j] && strncmp(items[j], "bwing.", 6) && !strcmp(di + 1, dj + 1)) { drop[i] = true; dropped++; }
+        }
+    }
+    out[0] = 0; g_extraPrimNeed[ship] = 0;
+    for (int i = 0; i < n; i++) {
+        if (drop[i]) continue;
+        if (out[0]) strcat_s(out, cap, ","); strcat_s(out, cap, items[i]);
+        int row = extra_prim(ship, items[i]);
+        if (row >= 0 && kExtraPrims[row].need > g_extraPrimNeed[ship]) g_extraPrimNeed[ship] = kExtraPrims[row].need;
+    }
     return dropped;
 }
 static uint32_t profile_fingerprint() {
@@ -534,7 +585,7 @@ static void load_profile(const wchar_t* dir) {
                 wchar_t key[24], v[1024] = L""; swprintf_s(key, L"%hs", kExtraShips[s]);
                 GetPrivateProfileStringW(L"extra_items", key, L"", v, 1024, pf);
                 int dropped = extra_normalize(s, v, g_extraItems[s], sizeof g_extraItems[s]);
-                if (dropped) status("profile: [extra_items] %s: %d item(s) left out that can't apply to it (the B-wing's wing rotation; the beams; the laser turret; the Defender's power system without shields)", kExtraShips[s], dropped);
+                if (dropped) status("profile: [extra_items] %s: %d item(s) left out that can't apply to it (the B-wing's wing rotation; the beams; the laser turret; the Defender's power system without shields; a primary it may not be given)", kExtraShips[s], dropped);
                 if (g_extraItems[s][0]) g_extraOn = true;
             }
             if ((g_creepAggressive || g_creepTorpedoes || g_creepBotHandling || g_extraOn) && !g_creepPool) g_creepPool = (uint8_t*)VirtualAlloc(nullptr, 1 << 20, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -2099,6 +2150,17 @@ static uint64_t extra_kit_item(uint64_t asset, const char* item) {
 // one of a kit's lists (0 AdditionalConfigs +32, 1 DefaultConfigs +40) as the kit had it before any change
 static uint64_t g_extraOrig[10][2];
 static uint32_t list_n(uint64_t arr) { return arr ? rd<uint32_t>(arr - 4, 0) : 0; }
+// a primary (slot type 0) a ship's kit holds stock, by item name
+static uint64_t extra_kit_prim(int ship, const char* item) {
+    for (int l = 0; l < 2; l++) {
+        uint64_t arr = g_extraOrig[ship][l];
+        for (uint32_t k = 0; k < list_n(arr) && k < 512; k++) {
+            uint64_t c = rd<uint64_t>(arr, k * 8);
+            if (c && rd<uint64_t>(c, 8) == G(0x1449fc3f0) && rd<uint32_t>(c, 104) == 0 && rd<uint64_t>(c, 96) && !strcmp(safe_str(rd<uint64_t>(c, 48)), item)) return c;
+        }
+    }
+    return 0;
+}
 // a countermeasure (1) or auxiliary (2) slot config's slot type, else 0
 static uint32_t ws_type(uint64_t c) {
     if (!c || rd<uint64_t>(c, 8) != G(0x1449fc3f0) || !rd<uint64_t>(c, 96)) return 0;
@@ -2178,6 +2240,17 @@ static void extra_apply() {
         strcpy_s(list, g_extraItems[s]); ctx = nullptr;
         for (char* item = strtok_s(list, ",", &ctx); item; item = strtok_s(nullptr, ",", &ctx)) {
             if (item[0] == '-') continue;
+            if (strchr(item, '.')) {   // a primary: from the ship the entry names, its own slot config
+                int row = extra_prim(s, item); if (row < 0) continue;
+                int from = kExtraPrims[row].ship; uint64_t src = extra_kit_prim(from, kExtraPrims[row].item);
+                if (!src) { status("extra items: the %s's kit has no primary named %s; %s doesn't get it", kExtraShips[from], kExtraPrims[row].item, kExtraShips[s]); continue; }
+                if (na[s] < 64) {
+                    add[s][na[s]++] = src; change[s] = true;
+                    char one[96]; sprintf_s(one, "%s%s (%s's, primary)", added[s][0] ? ", " : "", kExtraPrims[row].item, kExtraShips[from]);
+                    strcat_s(added[s], one);
+                }
+                continue;
+            }
             if (extra_kit_item(t, item)) { status("extra items: %s already carries %s", kExtraShips[s], item); continue; }
             uint64_t src = 0; int from = -1;
             for (int pass = 0; pass < 2 && !src; pass++)   // the same faction first
@@ -2245,13 +2318,17 @@ static uint64_t __fastcall h_resolve(uint64_t pv, uint64_t kit, uint64_t outVec)
         uint64_t def = rd<uint64_t>(cust, 40);
         for (int i = 0; i < ne; i++) {
             uint32_t ty = ents[i][0], idx = ents[i][1], id = ents[i][2];
-            if ((ty != 1 && ty != 2) || !id || kit_lists_id(cust, id, false, 0)) continue;
+            if (ty > 2 || !id || kit_lists_id(cust, id, false, 0)) continue;   // 0 primary (since primaries can be given), 1, 2
             int from = -1;
             for (int s = 0; s < 10 && from < 0; s++) if (g_extraKit[s] && kit_lists_id(g_extraKit[s], id, true, s)) from = s;
             if (from < 0) continue;
             // the kit's defaults of this kind, in order; the slot's own (its ordinal), unless another entry stores it
             uint32_t ds[8]; int nd = 0;
-            for (uint32_t k = 0; k < list_n(def) && k < 512 && nd < 8; k++) { uint64_t c = rd<uint64_t>(def, k * 8); if (ws_type(c) == ty) ds[nd++] = rd<uint32_t>(c, 0x20); }
+            for (uint32_t k = 0; k < list_n(def) && k < 512 && nd < 8; k++) {
+                uint64_t c = rd<uint64_t>(def, k * 8);
+                bool kind = ty ? ws_type(c) == ty : (c && rd<uint64_t>(c, 8) == G(0x1449fc3f0) && rd<uint64_t>(c, 96) && rd<uint32_t>(c, 104) == 0);
+                if (kind) ds[nd++] = rd<uint32_t>(c, 0x20);
+            }
             uint32_t pick = 0;
             for (int pass = 0; pass < 2 && !pick; pass++)
                 for (int d = 0; d < nd && !pick; d++) {
@@ -2264,7 +2341,7 @@ static uint64_t __fastcall h_resolve(uint64_t pv, uint64_t kit, uint64_t outVec)
                 int ship = -1; for (int s = 0; s < 10; s++) if (g_extraKit[s] == cust) ship = s;
                 status("loadouts: a %s loadout holds an item %s doesn't offer (id %u, %s's at load); its %s slot takes the default %u",
                        ship >= 0 ? kExtraShips[ship] : "?", ship >= 0 ? kExtraShips[ship] : "the ship", id, kExtraShips[from],
-                       ty == 1 ? "countermeasure" : idx ? "aux 2" : "aux 1", pick);
+                       ty == 0 ? "primary" : ty == 1 ? "countermeasure" : idx ? "aux 2" : "aux 1", pick);
             }
         }
         if (nf) { memcpy(copy, (void*)pv, sizeof copy); use = true; }
@@ -2273,6 +2350,50 @@ static uint64_t __fastcall h_resolve(uint64_t pv, uint64_t kit, uint64_t outVec)
     *(uint64_t*)(copy + 0x10) = (uint64_t)ents; *(uint64_t*)(copy + 0x18) = (uint64_t)ents + ne * 12ull;
     *(uint64_t*)(copy + 0x20) = (uint64_t)ents + sizeof ents;
     return o_resolve((uint64_t)copy, kit, outVec);
+}
+// The barrels a borrowed primary fires from. Read in the game data (2026-12-02; notes/primary-weapons.md): the mount
+// points are the SHIP's. Each ship has one StarshipWeaponComponentData per weapon slot (WeaponSlot +188: 0 primary), with
+// Barrels (+184) and BarrelsLinkHashes (+136, an Int32 array, count at -4) naming its barrel locators, and the names are
+// the same on every ship: the laser barrels are -1985304289, -1985304290, ... A weapon names no mount point: it has a
+// firing pattern (StarshipWeaponFiringPattern: steps, each a list of BarrelIndices that fire together), and a barrel index
+// is a position in the ship component's list. The X-wing's burst cannon fires [[0,1,2,3]], the TIE fighter's [[0,1]], the
+// Defender's [[0..5]], the B-wing's weapons six steps over 0..4. So a borrowed primary finds the borrowing ship's own
+// cannons, as far as that ship's list goes. For a ship given a primary whose pattern reaches further than its Barrels,
+// the list is made longer as the ship's blueprint loads: its laser barrels repeated in turn up to the reach, then
+// whatever the list held after them (the X-wing's has a fifth entry of another type). Barrels itself is left, so the
+// ship's own weapons, which use it, fire as before. Flown as the prototype: the Y-wing's [a, b] as [a, b, a, b] fired the
+// X-wing's burst cannon from its two cannons, with the right sound and pace; the doubled bolts weren't noticeable.
+static void primary_barrels_partition(uint64_t part) {
+    uint64_t insts = rd<uint64_t>(part, 0x20); uint16_t n = rd<uint16_t>(part, 0x28); int ship = -1;
+    for (uint16_t i = 0; insts && i < n && ship < 0; i++) {
+        uint64_t inst = rd<uint64_t>(insts, i * 8);
+        if (!inst || rd<uint64_t>(inst, 8) != G(0x144ade220)) continue;
+        const char* leaf = name_leaf(inst);
+        if (_strnicmp(leaf, "starship_", 9)) return;
+        for (int s = 0; s < 10; s++) if (!_stricmp(leaf + 9, kExtraShips[s])) ship = s;
+        if (ship < 0) return;
+    }
+    if (ship < 0 || !g_extraPrimNeed[ship]) return;
+    int need = g_extraPrimNeed[ship], done = 0, odd = 0, had = 0;
+    for (uint16_t i = 0; i < n; i++) {
+        uint64_t c = rd<uint64_t>(insts, i * 8);
+        if (!c || rd<uint64_t>(c, 8) != G(0x144a079c0) || rd<int32_t>(c, 188) != 0) continue;
+        uint64_t arr = rd<uint64_t>(c, 136); int b = rd<int32_t>(c, 184), len = (int)list_n(arr);
+        bool lasers = b >= 1 && b <= 8 && len >= b && len <= 16;
+        for (int k = 0; lasers && k < b; k++) if (rd<int32_t>(arr, k * 4) != -1985304289 - k) lasers = false;
+        if (!lasers) { odd++; continue; }
+        had = b;
+        if (need <= b) continue;   // its own barrels reach far enough
+        int total = need + (len - b);
+        uint64_t m = creep_alloc(16 + (size_t)total * 4);
+        if (!m) { status("primaries: no memory for %s's barrel list", kExtraShips[ship]); return; }
+        *(uint32_t*)(m + 12) = (uint32_t)total;
+        for (int k = 0; k < need; k++) *(int32_t*)(m + 16 + k * 4) = -1985304289 - (k % b);
+        for (int k = b; k < len; k++) *(int32_t*)(m + 16 + (need + k - b) * 4) = rd<int32_t>(arr, k * 4);
+        if (write_u64(c + 136, m + 16)) done++;
+    }
+    if (done) status("primaries: starship_%s's primary lists %d barrels now, its %d in turn, for the primaries it was given", kExtraShips[ship], need, had);
+    else if (odd || !had) status("primaries: starship_%s's primary weapon component isn't laid out as expected; its barrel list is left, and a primary it was given may fire from fewer barrels", kExtraShips[ship]);
 }
 static void extra_items_partition(uint64_t part) {
     if (g_extraState) return;
@@ -2601,6 +2722,7 @@ static uint64_t __fastcall h_partnew(uint64_t store, uint64_t a2, uint64_t loade
     if (part && g_shipScaleOn) model_scale_partition(part);
     if (part && g_creepAggressive) creep_ai_partition(part);
     if (part) extra_items_partition(part);
+    if (part && g_extraOn) primary_barrels_partition(part);
     if (part && g_valuesOn) {
         uint16_t lo[kVeMaxRoots], hi[kVeMaxRoots]; ve_root_ranges(lo, hi);
         long inspected = 0, matched = ve_scan_partition(part, lo, hi, &inspected);
