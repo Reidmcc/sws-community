@@ -1881,18 +1881,23 @@ static void map_fix_partition(uint64_t part) {
 // The auto-lock weapons' search for targets (FUN_14187b610; multi-lock missiles are one of them) does the same with the
 // shooter's radar target's matrix (its vtable +0x50):
 // origin and forward go into a radar query (FUN_1416d7400) as they are. So the components those tests read get unit
-// world axes back: the weapons and the radar target (ClassInfos 0x144a079c0, 0x144a05710; in every starfighter they sit
-// under the root part's StarshipEntryComponent, under its targeting computer in some ships). The scale is pushed
-// through each one: its own axes / s (its translation stays, so it is still at its scaled place), and each child's
-// axes and translation x s, which leaves every descendant's world placement exactly as it was (the fire points). The
-// cockpit's subtree is skipped: it has its own inverse.
+// world axes back: the weapons and the radar target (ClassInfos 0x144a079c0, 0x144a05710; in the trees read, the
+// Y-wing's, X-wing's, TIE fighter's and TIE Reaper's, they sit under the root part's StarshipEntryComponent, under its
+// targeting computer in some ships). The scale is pushed through each one: its own axes / s (its translation stays, so
+// it is still at its scaled place), and each child's axes and translation x s. Since (A/s)(sB) = AB, that leaves every
+// descendant's world placement as it was IF the game composes a child's world transform through the weapon's own
+// transform. That rule is assumed, not measured (the second reader's point, PR 52): if a weapon's children take their
+// place from the part alone, they now sit at s squared. lock_log's tree dump (below) is there to measure it. The
+// weapon's world axes come out unit when every applied transform between the root part and the weapon is a rotation,
+// and the weapon's own is too (identity in every tree read). The cockpit's subtree is skipped: it has its own inverse.
 // NOT the targeting computer: the game doesn't apply its transform at all. The first build pushed the scale through it
 // too, and the flight of 2026-12-02 showed what that did: on the Y-wing (weapons beside the computer) the cone test read
 // a forward axis of 1.000 and Goliaths and torpedoes locked; on the TIE Reaper (weapons under the computer) it read
-// 0.830, the weapon's own x s / s with the computer's / s never applied, and the Y-wing's radar target (under its
-// computer) was left the same way, so multi-lock missiles never locked. With the computer left alone, the flights of
-// the same evening read 1.000 in every test (Y-wing 0.78, TIE Reaper 0.83, TIE Defender 1.17) and every lock-on tried
-// locked. lock_log=1 shows what both tests read.
+// 0.830, the weapon's own x s / s with the computer's / s never applied. The Y-wing's radar target (under its
+// computer) will have been left the same way, which fits its multi-lock missiles never locking (inferred: that build
+// didn't log the radar target). With the computer left alone, every lock: line logged in the flights of the same
+// evening read 1.000 (Y-wing 0.78, TIE Reaper 0.83, TIE Defender 1.17; the log keeps one test per weapon per 5 s) and
+// every lock-on tried locked. lock_log=1 shows what both tests read.
 // Research: notes/ship-scale-lock.md.
 static bool comp_axes_sane(uint64_t c) {   // a component's transform, before it is scaled: finite, and not degenerate
     for (int a = 0; a < 3; a++) {
@@ -1903,11 +1908,13 @@ static bool comp_axes_sane(uint64_t c) {   // a component's transform, before it
     for (int f = 0; f < 3; f++) { float t = rd<float>(c, 0x60 + f * 4); if (!(t > -1e6f && t < 1e6f)) return false; }
     return true;
 }
-static void comp_scale(uint64_t c, float f, int floats) {   // 9 = the axes, 12 = the axes and the translation
+static bool comp_scale(uint64_t c, float f, int floats) {   // 9 = the axes, 12 = the axes and the translation
+    bool ok = true;
     for (int i = 0; i < floats; i++) {
         uint64_t at = c + 0x30 + (uint64_t)(i / 3) * 16 + (uint64_t)(i % 3) * 4;
-        leaf_write(at, false, rd<float>(at, 0) * f);
+        if (!leaf_write(at, false, rd<float>(at, 0) * f)) ok = false;
     }
+    return ok;
 }
 static void lock_axes_walk(uint64_t c, float s, int depth, int& fixed, int& odd) {
     uint64_t kids = rd<uint64_t>(c, 0x70); uint32_t nk = kids ? rd<uint32_t>(kids - 4, 0) : 0;
@@ -1916,15 +1923,16 @@ static void lock_axes_walk(uint64_t c, float s, int depth, int& fixed, int& odd)
         uint64_t ci = rd<uint64_t>(k, 8);
         if (ci == G(0x144a4e5c0)) continue;   // the cockpit
         if (ci == G(0x144a079c0) || ci == G(0x144a05710)) {
-            if (!comp_axes_sane(k)) { odd++; continue; }
-            comp_scale(k, 1.0f / s, 9);
+            // all of it or none: the component and every child are checked before any is written, so a transform that
+            // doesn't look right leaves that weapon as the resize left it, and never half corrected
             uint64_t gk = rd<uint64_t>(k, 0x70); uint32_t ng = gk ? rd<uint32_t>(gk - 4, 0) : 0;
-            for (uint32_t g = 0; g < ng && g < 512; g++) {
-                uint64_t ch = rd<uint64_t>(gk, g * 8); if (!ch) continue;
-                if (!comp_axes_sane(ch)) { odd++; continue; }
-                comp_scale(ch, s, 12);
+            bool ok = comp_axes_sane(k) && ng <= 512;
+            for (uint32_t g = 0; ok && g < ng; g++) { uint64_t ch = rd<uint64_t>(gk, g * 8); if (ch && !comp_axes_sane(ch)) ok = false; }
+            if (ok) {
+                ok = comp_scale(k, 1.0f / s, 9);
+                for (uint32_t g = 0; g < ng; g++) { uint64_t ch = rd<uint64_t>(gk, g * 8); if (ch && !comp_scale(ch, s, 12)) ok = false; }
             }
-            fixed++;
+            if (ok) fixed++; else odd++;
         }
         if (depth < 16) lock_axes_walk(k, s, depth + 1, fixed, odd);
     }
@@ -4797,7 +4805,62 @@ static uint64_t __fastcall h_fire(uint64_t self) {
 // Before the cone, a shortcut passes a capital-ship target the nose ray hits: [firing+0x326] set and the distance at
 // +0x328 within the lock distances. Every 5 s, per weapon tested: the tests and passes, the forward axis's length (1 on
 // a stock ship; the ship's scale if the fix in model_scale_partition missed the component), and the last test's numbers.
-// [firing+0x1a0] tells the two copies of the test apart (nonzero is taken to be the server's; inferred).
+// [firing+0x1a0] tells the two copies of the test apart: nonzero is the server's (every line of the 2026-12-02 flights
+// had 1 there and the component vtable 0x14361e3a0, ServerStarshipWeaponComponent; the client's copy has not been logged).
+//
+// The tree dump. A ship's components sit in one collection, the `base` the transform getters read: [base+8] entries in
+// use, [base+9] entry capacity, [base+0xa] transform slots. Entry i is at base+0x10+i*0x20, a flattened tree in
+// pre-order: +2 its parent's entry (0xff none), +3 how many entries its subtree holds, +4 its transform slot (0xff
+// none), +0x10 the component (read in FUN_141ec8220, FUN_140cc5fe0, FUN_140bc98a0). After the entries come 0x40-byte
+// matrices: one per slot (taken to be the local transforms; not checked), then the entity's, then one world matrix per
+// slot. With lock_log on, the first few resized ships seen (a world slot whose forward axis isn't 1 long) are written
+// out once, an entry a line: the component's data transform (the blueprint's, as the mod left it; [component+0x10] is
+// taken to be the data), its slot's first matrix and its world matrix, the world place given in the ship's own frame.
+// From that the game's composition rule can be worked out for every component class, the weapons' fire points included.
+struct TreeSeen { uint64_t base; uint8_t n; };
+static TreeSeen g_treeSeen[8];
+static SRWLOCK g_treeLk = SRWLOCK_INIT;
+static float len3(uint64_t at) { float x = rd<float>(at, 0), y = rd<float>(at, 4), z = rd<float>(at, 8); return sqrtf(x * x + y * y + z * z); }
+static void lock_tree_dump(uint64_t base, uint8_t at) {
+    uint8_t cap = rd<uint8_t>(base, 9), slots = rd<uint8_t>(base, 0xa), n = rd<uint8_t>(base, 8);
+    if (!n || n > cap) n = cap;
+    if (!n || !slots) return;
+    uint64_t mats = base + 0x10 + (uint64_t)cap * 0x20, ent = mats + (uint64_t)slots * 0x40;
+    bool resized = false;
+    for (uint8_t k = 0; k < slots && !resized; k++) { float l = len3(ent + 0x40 + (uint64_t)k * 0x40 + 0x20); resized = l > 1e-3f && fabsf(l - 1.0f) > 0.01f; }
+    if (!resized) return;
+    AcquireSRWLockExclusive(&g_treeLk);
+    TreeSeen* slot = nullptr; int same = 0; bool seen = false;
+    for (auto& e : g_treeSeen) { if (e.base == base) seen = true; if (e.base && e.n == n) same++; if (!e.base && !slot) slot = &e; }
+    bool go = !seen && slot && same < 2;   // at most two ships of one kind (by entry count), eight in all
+    if (go) { slot->base = base; slot->n = n; }
+    ReleaseSRWLockExclusive(&g_treeLk);
+    if (!go) return;
+    float E[4][3];
+    for (int r = 0; r < 4; r++) for (int c = 0; c < 3; c++) E[r][c] = rd<float>(ent, r * 0x10 + c * 4);
+    status("lock: tree %llx: %u entries (capacity %u), %u transform slots; the weapon is entry %u; entity axes %.3f %.3f %.3f long",
+           (unsigned long long)base, n, cap, slots, at, (double)len3(ent), (double)len3(ent + 0x10), (double)len3(ent + 0x20));
+    for (uint8_t i = 0; i < n; i++) {
+        uint64_t e = base + 0x10 + (uint64_t)i * 0x20, comp = rd<uint64_t>(e, 0x10);
+        uint8_t par = rd<uint8_t>(e, 2), sub = rd<uint8_t>(e, 3), sl = rd<uint8_t>(e, 4);
+        uint64_t data = comp ? rd<uint64_t>(comp, 0x10) : 0, ci = data ? rd<uint64_t>(data, 8) : 0;
+        char d[96] = "no data", m[200] = "no slot";
+        if (ci) sprintf_s(d, "data %.2f %.2f %.2f, forward %.3f", (double)rd<float>(data, 0x60), (double)rd<float>(data, 0x64),
+                          (double)rd<float>(data, 0x68), (double)len3(data + 0x50));
+        if (sl != 0xff && sl < slots) {
+            uint64_t L = mats + (uint64_t)sl * 0x40, W = ent + 0x40 + (uint64_t)sl * 0x40;
+            float w[3] = { rd<float>(W, 0x30) - E[3][0], rd<float>(W, 0x34) - E[3][1], rd<float>(W, 0x38) - E[3][2] };
+            sprintf_s(m, "first %.2f %.2f %.2f, axes %.3f %.3f %.3f; world %.2f %.2f %.2f, forward %.3f",
+                      (double)rd<float>(L, 0x30), (double)rd<float>(L, 0x34), (double)rd<float>(L, 0x38),
+                      (double)len3(L), (double)len3(L + 0x10), (double)len3(L + 0x20),
+                      (double)(w[0] * E[0][0] + w[1] * E[0][1] + w[2] * E[0][2]), (double)(w[0] * E[1][0] + w[1] * E[1][1] + w[2] * E[1][2]),
+                      (double)(w[0] * E[2][0] + w[1] * E[2][1] + w[2] * E[2][2]), (double)len3(W + 0x20));
+        }
+        status("lock: tree %llx: %u: parent %d, subtree %u, slot %d, vtable %llx, type %llx; %s; %s", (unsigned long long)base, i,
+               par == 0xff ? -1 : par, sub, sl == 0xff ? -1 : sl, (unsigned long long)(comp ? rd<uint64_t>(comp, 0) : 0),
+               (unsigned long long)ci, d, m);
+    }
+}
 struct LockStat { uint64_t firing, compVt; int calls, passed; float fwd, dist, dot, nearDeg, farDeg, capDist; uint8_t cap; uint32_t realm; };
 static LockStat g_lockStats[16];
 static ULONGLONG g_lockSince;
@@ -4806,6 +4869,7 @@ static void lock_note(uint64_t firing, float nearDeg, float farDeg, uint64_t tar
     uint64_t comp = rd<uint64_t>(firing, 0x190), base = comp ? rd<uint64_t>(comp, 8) : 0;
     if (!base) return;
     uint8_t idx = rd<uint8_t>(comp, 0x18), slot = rd<uint8_t>(base + (uint64_t)idx * 0x20, 0x14), c9 = rd<uint8_t>(base, 9), ca = rd<uint8_t>(base, 0xa);
+    lock_tree_dump(base, idx);
     uint64_t M = slot != 0xff ? base + 0x50 + ((uint64_t)c9 + ((uint64_t)ca + slot) * 2) * 0x20
                               : base + 0x10 + ((uint64_t)c9 + (uint64_t)ca * 2) * 0x20;
     float f[3] = { rd<float>(M, 0x20), rd<float>(M, 0x24), rd<float>(M, 0x28) };
@@ -4830,19 +4894,20 @@ static void lock_note(uint64_t firing, float nearDeg, float farDeg, uint64_t tar
         s->cap = rd<uint8_t>(firing, 0x326); s->capDist = rd<float>(firing, 0x328); s->realm = rd<uint32_t>(firing, 0x1a0);
         s->compVt = rd<uint64_t>(comp, 0);
     }
+    LockStat out[16]; int nOut = 0;   // the lines are written after the lock is let go
     if (!g_lockSince) g_lockSince = now;
     if (now - g_lockSince >= 5000) {
-        for (auto& e : g_lockStats) {
-            if (!e.calls) continue;
-            status("lock: weapon %llx (+1a0 %u, component vtable %llx): %d cone tests, %d passed; forward axis length %.3f; last: cone %.1f to %.1f deg, "
-                   "target %.0f m off, dot %.3f; capital-ship shortcut %s (%.0f m)", (unsigned long long)e.firing, e.realm,
-                   (unsigned long long)e.compVt, e.calls, e.passed, (double)e.fwd, (double)e.nearDeg, (double)e.farDeg, (double)e.dist,
-                   (double)e.dot, e.cap ? "set" : "off", (double)e.capDist);
-            e = {};
-        }
+        for (auto& e : g_lockStats) { if (e.calls) out[nOut++] = e; e = {}; }
         g_lockSince = now;
     }
     ReleaseSRWLockExclusive(&g_lockLk);
+    for (int i = 0; i < nOut; i++) {
+        const LockStat& e = out[i];
+        status("lock: weapon %llx (+1a0 %u, component vtable %llx): %d cone tests, %d passed; forward axis length %.3f; last: cone %.1f to %.1f deg, "
+               "target %.0f m off, dot %.3f; capital-ship shortcut %s (%.0f m)", (unsigned long long)e.firing, e.realm,
+               (unsigned long long)e.compVt, e.calls, e.passed, (double)e.fwd, (double)e.nearDeg, (double)e.farDeg, (double)e.dist,
+               (double)e.dot, e.cap ? "set" : "off", (double)e.capDist);
+    }
 }
 typedef bool(__fastcall* lockcone_t)(uint64_t firing, float nearDeg, float farDeg, bool testMax, uint64_t target);
 static lockcone_t o_lockcone;
@@ -4857,10 +4922,12 @@ static bool __fastcall h_lockcone(uint64_t firing, float nearDeg, float farDeg, 
 // the AI ships' weapons; not checked).
 // It takes the radar target's world matrix (its vtable +0x50; for the radar target component that is the getter
 // 0x14169b400, the component's own transform slot) and puts its translation and forward axis, as they are, into the
-// query FUN_1416d7400 tests targets against (cone: dot >= cos(half the cone angle)). Every 5 s, per weapon: how often it
-// looked, and the length of that forward axis (1 on a stock ship). The firing data's three path bytes are logged too
-// ([[[firing+0x208]+8]+0x60] +0xc4, +0xc5: other ways of choosing targets that skip the query; +0x74: which axis).
-struct MultiStat { uint64_t firing; int calls; float fwd; uint8_t c4, c5; int32_t axis; uint32_t realm; };
+// query FUN_1416d7400 tests targets against (cone: dot >= cos(half the cone angle)). Every 5 s, per weapon: how often
+// the search ran (calls of the function: with a path byte set it chooses targets another way and builds no query), and
+// the lengths of the radar target's three axes (1 on a stock ship; which one the query uses depends on the firing
+// data, e.g. -right when its axis is 3). The firing data's three path bytes are logged too
+// ([[[firing+0x208]+8]+0x60] +0xc4, +0xc5: the other ways of choosing targets; +0x74: which axis).
+struct MultiStat { uint64_t firing; int calls; float ax[3]; uint8_t c4, c5; int32_t axis; uint32_t realm; };
 static MultiStat g_multiStats[8];
 static ULONGLONG g_multiSince;
 static void multilock_note(uint64_t firing, uint64_t radar) {
@@ -4868,29 +4935,32 @@ static void multilock_note(uint64_t firing, uint64_t radar) {
     if (!getM) return;
     uint64_t M = ((uint64_t(__fastcall*)(uint64_t))getM)(radar);
     if (!M) return;
-    float f[3] = { rd<float>(M, 0x20), rd<float>(M, 0x24), rd<float>(M, 0x28) };
     uint64_t h = rd<uint64_t>(firing, 0x208), d = h ? rd<uint64_t>(h, 8) : 0, data = d ? rd<uint64_t>(d, 0x60) : 0;
+    uint64_t wcomp = rd<uint64_t>(firing, 0x190), wbase = wcomp ? rd<uint64_t>(wcomp, 8) : 0;
+    if (wbase) lock_tree_dump(wbase, rd<uint8_t>(wcomp, 0x18));
     ULONGLONG now = GetTickCount64();
     AcquireSRWLockExclusive(&g_lockLk);
     MultiStat* s = nullptr;
     for (auto& e : g_multiStats) if (e.firing == firing) { s = &e; break; }
     if (!s) for (auto& e : g_multiStats) if (!e.firing) { s = &e; s->firing = firing; break; }
     if (s) {
-        s->calls++; s->fwd = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+        s->calls++; for (int a = 0; a < 3; a++) s->ax[a] = len3(M + (uint64_t)a * 0x10);
         s->c4 = data ? rd<uint8_t>(data, 0xc4) : 0; s->c5 = data ? rd<uint8_t>(data, 0xc5) : 0; s->axis = data ? rd<int32_t>(data, 0x74) : -1;
         s->realm = rd<uint32_t>(firing, 0x1a0);
     }
+    MultiStat out[8]; int nOut = 0;
     if (!g_multiSince) g_multiSince = now;
     if (now - g_multiSince >= 5000) {
-        for (auto& e : g_multiStats) {
-            if (!e.calls) continue;
-            status("lock: auto-lock weapon %llx (+1a0 %u): looked for targets %d times; the radar target's forward axis length %.3f "
-                   "(path bytes %u %u, axis %d)", (unsigned long long)e.firing, e.realm, e.calls, (double)e.fwd, e.c4, e.c5, e.axis);
-            e = {};
-        }
+        for (auto& e : g_multiStats) { if (e.calls) out[nOut++] = e; e = {}; }
         g_multiSince = now;
     }
     ReleaseSRWLockExclusive(&g_lockLk);
+    for (int i = 0; i < nOut; i++) {
+        const MultiStat& e = out[i];
+        status("lock: auto-lock weapon %llx (+1a0 %u): its search ran %d times; the radar target's axes are %.3f %.3f %.3f long "
+               "(right, up, forward; path bytes %u %u, axis %d)", (unsigned long long)e.firing, e.realm, e.calls,
+               (double)e.ax[0], (double)e.ax[1], (double)e.ax[2], e.c4, e.c5, e.axis);
+    }
 }
 typedef uint64_t(__fastcall* multilock_t)(uint64_t firing, uint64_t radar, uint64_t a3, uint64_t a4);
 static multilock_t o_multilock;

@@ -141,10 +141,16 @@ else echo "FAIL  auto-start log lines missing or wrong"; STATUS=1; fi
 if [ -n "$LOG" ] && grep -q "fire: bomber [0-9a-f]* on [0-9a-f]* (tags 2): 2 checks, 2 valid; failed tags 0, range 0" "$LOG"; then
     echo "PASS  fire_log read the AI fire check's map back and tallied the bomber's checks"
 else echo "FAIL  fire_log line missing or wrong"; STATUS=1; fi
-# lock-ons on a resized ship (#50): the two weapons and the radar target were given unit axes, and lock_log tallied
-# the two cone tests with the forward axis's length and the dot it gives, and the auto-lock search's two looks with its axis
-if [ -n "$LOG" ] && grep -q "ship scale: ywing_ai: 3 weapon and radar target components keep unit axes" "$LOG" \
-   && grep -q "lock: auto-lock weapon [0-9a-f]* (+1a0 0): looked for targets 2 times; the radar target's forward axis length 0.500 (path bytes 0 0, axis 0)" "$LOG" \
+# lock-ons on a resized ship (#50): the two weapons and the radar target were corrected and the weapon with a bad child
+# was left whole; lock_log tallied the cone tests of the weapon without a transform slot and of the one with its own,
+# with the forward axis's length and the dot it gives; the auto-lock search's two runs with the radar target's axes; and
+# the resized ship's component tree, written out once
+if [ -n "$LOG" ] && grep -q "ship scale: ywing_ai: 3 weapon and radar target components keep unit axes, so lock-on cones work on the resized ship; some transforms didn't look right" "$LOG" \
+   && grep -q "lock: auto-lock weapon [0-9a-f]* (+1a0 0): its search ran 2 times; the radar target's axes are 0.000 0.000 0.500 long (right, up, forward; path bytes 0 0, axis 0)" "$LOG" \
+   && grep -q "lock: weapon [0-9a-f]* (+1a0 0, component vtable 0): 1 cone tests, 1 passed; forward axis length 0.500; last: cone 10.0 to 10.0 deg, target 100 m off, dot 0.500" "$LOG" \
+   && grep -q "lock: tree [0-9a-f]*: 3 entries (capacity 3), 3 transform slots; the weapon is entry 1; entity axes 1.000 1.000 1.000 long" "$LOG" \
+   && grep -q "lock: tree [0-9a-f]*: 2: parent 1, subtree 0, slot 2, vtable 0, type 0; no data; first 0.00 0.00 -6.00, axes 1.000 1.000 1.000; world 0.00 0.00 -3.00, forward 0.500" "$LOG" \
+   && [ "$(grep -c 'lock: tree [0-9a-f]*: 3 entries' "$LOG")" = "1" ] \
    && grep -q "lock: weapon [0-9a-f]* (+1a0 0, component vtable 0): 2 cone tests, 2 passed; forward axis length 0.500; last: cone 8.0 to 8.0 deg, target 100 m off, dot 0.500; capital-ship shortcut off" "$LOG"; then
     echo "PASS  ship scale logged the lock components it fixed, and lock_log what the cone test and the auto-lock search read"
 else echo "FAIL  ship-scale lock components or lock_log line missing or wrong"; STATUS=1; fi

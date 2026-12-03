@@ -5,13 +5,15 @@ app lists it as **Size** under each ship). It scales the ship's model about its 
 hitbox goes with it: the game places each hitbox mesh at its model part, so the hits land on the resized hull (measured
 with `hit_log=1`: at 0.5, every AI hit on a Y-wing landed within 0.25 m of the half-size hull). It applies to the
 player ship and its AI versions, creep included. The cockpit you sit in keeps its size, so the view from inside doesn't
-change. Allowed: 0.5 to 1.5 (0.5 and 1.17 have been flown; larger is untried). The scale is uniform on purpose:
-stretching one axis distorts the model, and the game gives the hitbox a single scale anyway.
+change. Allowed: 0.5 to 1.5 (sizes from 0.5 to 1.17 have been flown; above 1.17 is untried). The scale is uniform on
+purpose: stretching one axis distorts the model, and the game gives the hitbox a single scale anyway.
 
-Lock-on weapons work from a resized ship. The game aims its lock tests along direction vectors that shrink or grow with
+Lock-on weapons lock from a resized ship. The game aims its lock tests along direction vectors that shrink or grow with
 the model, so on a resized ship the mod gives the weapons and the radar target their full-length vectors back as the
-ship loads (issue #50). Flown at 0.78, 0.83 and 1.17: Goliath, Concussion, Ion, Cluster, Multi-Lock and
-Anti-Starfighter missiles and Proton Torpedoes all locked.
+ship loads (issue #50). Flown as host: Goliath Missiles, Proton Torpedoes and Multi-Lock Missiles from a Y-wing at 0.78,
+Ion Missiles from a TIE Reaper at 0.83, Cluster Missiles from a TIE Defender at 1.17, and Concussion and
+Anti-Starfighter Missiles (the ship wasn't noted). Every ship gets the same correction; the others haven't been flown
+with it. Not yet measured: whether each weapon's fire points sit exactly where the resized model puts them.
 
 ## Sizes closest to canon
 
@@ -52,6 +54,7 @@ refused at connect.
 
 - `lock_log=1` under `[server]` in `server.ini`: every 5 seconds, for each lock-on weapon whose cone test ran, how many
   tests ran and passed, the length of the forward axis the test read (1 on a stock ship), and the last test's numbers;
-  and for each auto-lock weapon (the multi-lock missiles are one kind), how often it looked for targets and the length
-  of the axis it looked along.
+  for each auto-lock weapon (the multi-lock missiles are one kind), how often its search ran and the lengths of the
+  radar target's axes; and, once each for the first few resized ships it sees, the ship's whole component tree with
+  every part's transform (`lock: tree` lines).
   It's for checking lock-ons on a resized ship (issue #50); the research is in `notes/ship-scale-lock.md`.

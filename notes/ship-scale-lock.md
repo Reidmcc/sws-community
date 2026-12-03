@@ -13,16 +13,19 @@ target reads as at least 39.6 degrees off the nose.
 scaled, the scale is pushed through the components the tests read: every StarshipWeaponComponentData and
 RadarTargetComponentData under the root part (ClassInfos 0x144a079c0, 0x144a05710) gets its axes divided by s, and
 each of its children gets its axes and translation multiplied by s. Each of those components then has unit world axes
-at its scaled place, and what hangs under it keeps the world size and place it had (the fire points). This is fix
-option 1 below, done as a push-through, so nothing under a weapon moves. The targeting computer is left alone (see
-the flight below).
+at its scaled place (measured: the flights below). What hangs under it (the fire points) keeps the world size and
+place it had IF the game composes a child's world transform through the weapon's own; that is assumed, not measured
+(see "Open after the review"). This is fix option 1 below, done as a push-through. The targeting computer is left
+alone (see the flight below). A weapon is corrected whole or not at all: it and its children are checked first.
 
 `lock_log=1` under `[server]` logs every 5 s:
 - per weapon whose cone test ran (hook on 0x1418856a0): the tests and passes, the forward axis's length the test
   read, and the last test's numbers;
 - per auto-lock weapon (hook on AutoLockWeaponFiring's search for targets, 0x14187b610; the multi-lock missiles are
-  one kind): how often it looked for targets, and the length of the radar target's forward axis it builds its query
-  from.
+  one kind): how often the search ran (calls; with a path byte set it builds no query), and the lengths of the radar
+  target's three axes (which one the query uses depends on the firing data);
+- once each for the first few resized ships seen (two per ship kind, eight in all): the ship's component tree, an
+  entry a line (`lock: tree`), with each component's data transform, its slot's first matrix and its world matrix.
 
 ## Flown
 
@@ -40,13 +43,14 @@ AI creep. The log:
 the computer. The first build gave the computer axes / s, then its children (the weapons) x s, then each weapon / s:
 the weapon's own axes came out at 1, and its world axes would be 1 only if the computer's 1/s were applied. The test
 read s, so it isn't. The Y-wing's weapons sit beside the computer, so they were right; its radar target sits under
-the computer and was left at s the same way, which is why multi-lock (the radar target's matrix, through the same
-kind of slot getter, 0x14169b400) never locked. The computer's other children had been shrunk by another s for
-nothing (client meshes, and the Reaper's weapons' own offsets).
+the computer and will have been left at s the same way, which fits multi-lock (the radar target's matrix, through the
+same kind of slot getter, 0x14169b400) never locking. That part is inferred: the first build had no hook on the
+auto-lock search, so its radar target was never read. The computer's other children had been multiplied by another s
+for nothing (client meshes, and the Reaper's weapons' own offsets).
 
-**The correction:** the computer is not touched. A weapon or radar target gets axes / s wherever it sits, which is
-right whether or not the component above it contributes a transform, as long as that component's own axes are the
-identity (they are, in every blueprint read: Y-wing, TIE fighter, TIE Reaper and their AI versions).
+**The correction:** the computer is not touched. A weapon or radar target gets axes / s wherever it sits. Its world
+axes then come out unit when every transform the game applies between the root part and it is a rotation, and its own
+is too (all identity in the blueprints read: Y-wing, X-wing, TIE fighter, TIE Reaper and the AI versions of three).
 
 **2026-12-02, the corrected build** (df3db2f; Y-wing 0.78, TIE Reaper 0.83, TIE Defender 1.17, the first size above
 1 flown; probe_logs/server_20261202_201624, _202040 and _202637). Pseudo: multi-lock missiles lock; ion missiles lock
@@ -55,7 +59,11 @@ missiles; Goliaths and proton torpedoes still lock. The log:
 - each of the five blueprints that loaded (ywing, ywing_ai, tiereaper, tiereaper_ai, tiedefender) logged "5 weapon and
   radar target components keep unit axes";
 - all 292 `lock:` lines in the three flights read a forward axis of 1.000: 149 from the cone test (13,367 tests, 7,393
-  passed; cones of 8, 9, 10, 16, 18, 30 and 40 degrees) and 143 from the auto-lock search.
+  passed; cones of 8, 9, 10, 16, 18, 30 and 40 degrees) and 143 from the auto-lock search. A line carries the last
+  test of its 5 s; the axis is a property of the component, so it doesn't vary between tests;
+- every line had 1 at `[firing+0x1a0]` and, for the cone test, the component vtable 0x14361e3a0, which is
+  ServerStarshipWeaponComponent (the second reader's reading). So these are the server's copy of the test in the
+  host's process. The client's copy has not been logged, and neither has a joiner's game.
 
 Which line belongs to which missile wasn't matched up: the log names weapons by address. Not seen: a resized ship as a
 joiner on this build (it loads the same blueprint data), and whether laser aim assist is affected by size.
@@ -65,6 +73,30 @@ flights the search ran for 16 and 19 different weapons in the two longer matches
 the firing data's bytes varying (path bytes 0 0 or 0 1; axis 1 or 3). FUN_14187b610 is AutoLockWeaponFiring's search
 (Q1 below), so it serves every auto-lock weapon; the short-lived ones fit AI ships' weapons, which wasn't checked.
 The label now says "auto-lock weapon". The tally has 8 slots per 5 s, so a busier window than that drops the rest.
+
+## Open after the review (PR 52, 2026-12-02)
+
+The second reader's review is on the PR. Two things it raised are not settled.
+
+**1. Do the fire points stay in place?** The fix multiplies each weapon's children by s on the assumption that the
+game composes a child's world transform through the weapon's own. The flights fit that, and they equally fit a rule
+where a component takes its place from its part alone and no component in between counts; under that rule the fire
+points now sit at s squared (on the Y-wing, whose barrels are all children of weapons, 61% of the stock offsets at
+0.78 where the model is at 78%). The code that composes the transforms wasn't found. What was found (read in
+FUN_141ec8220, FUN_140cc5fe0, FUN_140bc98a0, FUN_1402c0a00): the collection the getters read is a flattened tree.
+`[base+8]` entries in use, `[base+9]` entry capacity, `[base+0xa]` transform slots; entry i at `base+0x10+i*0x20`
+with `+2` the parent's entry (0xff none), `+3` the number of entries in its subtree, `+4` its transform slot (0xff
+none), `+0x10` the component; then 0x40-byte matrices: one per slot, the entity's, and one world matrix per slot.
+A consumer that wants "the parent's world transform" takes the parent component's own slot, or the entity's matrix
+when the parent has none. lock_log's tree dump writes all of that out for a resized ship, so one flight shows which
+rule holds, for every component class. If the children turn out not to compose through the weapon, the fix drops the
+x s on the children and keeps the / s on the weapon.
+
+**2. The primary weapon is corrected too.** It is a StarshipWeaponComponentData like the rest. The X-wing's laser has
+`UseBarrelTransform: false`, so it takes its transform from something other than its barrel; if that is the weapon
+component's world matrix, its direction is unchanged (only the length changed, back to 1) but anything that pushes an
+offset through that matrix changes with it. What reads the flag wasn't found. Pseudo: lasers have felt fine on resized
+ships, before and after. Not measured.
 
 ---
 
