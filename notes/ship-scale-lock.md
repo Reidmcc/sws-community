@@ -14,8 +14,8 @@ scaled, the scale is pushed through the components the tests read: every Starshi
 RadarTargetComponentData under the root part (ClassInfos 0x144a079c0, 0x144a05710) gets its axes divided by s, and
 each of its children gets its axes and translation multiplied by s. Each of those components then has unit world axes
 at its scaled place (measured: the flights below). What hangs under it (the fire points) keeps the world size and
-place it had IF the game composes a child's world transform through the weapon's own; that is assumed, not measured
-(see "Open after the review"). This is fix option 1 below, done as a push-through. The targeting computer is left
+place it had, because the game composes a child's world transform through the weapon's own (measured on a Y-wing:
+see "The tree dump"). This is fix option 1 below, done as a push-through. The targeting computer is left
 alone (see the flight below). A weapon is corrected whole or not at all: it and its children are checked first.
 
 `lock_log=1` under `[server]` logs every 5 s:
@@ -74,11 +74,41 @@ the firing data's bytes varying (path bytes 0 0 or 0 1; axis 1 or 3). FUN_14187b
 (Q1 below), so it serves every auto-lock weapon; the short-lived ones fit AI ships' weapons, which wasn't checked.
 The label now says "auto-lock weapon". The tally has 8 slots per 5 s, so a busier window than that drops the rest.
 
+## The tree dump (flown 2026-12-02, probe_logs/server_20261202_212206)
+
+One flight on the build with the dump, a Y-wing at 0.78. Three trees were written: the player's Y-wing (65 entries, 53
+slots; the server's collection) and two 30-entry trees with every axis at 1, taken to be the match's stock TIE bomber
+creep (their weapons sit under the targeting computer, as in the TIEs; a stock ship has a
+mesh component with axes of 140 to 200, which the dump's "resized" test took for a scale; the test now wants an axis
+between 0.4 and 1.6). `python treecheck.py <log>` in the session's scratchpad did the arithmetic; it isn't in the repo.
+
+**The rule.** Each component has a transform slot of its own or carries its parent's slot number. A slot's first matrix
+is the component's data transform (equal in every entry with its own slot). For every such component under a parent, world
+= the parent's slot's world x its local: 51 of 51 on the Y-wing (worst translation error 0.009 m, the log's two
+decimals), 18 of 18 on each TIE bomber. (Checked on translations and axis lengths, taking every transform as
+unrotated; it fit, so rotations weren't exercised.)
+
+**The targeting computer has no slot of its own.** Entry 50 carries slot 18, its parent's (the StarshipEntry
+component), and so do five other components there. Its data transform is never used, and its children compose from
+the entry's world. That is why pushing the scale through it did nothing but harm in the first build.
+
+**The fire points are in place.** The four weapons (entries 28, 31, 41, 45; slots of their own; data axes 1.282 =
+1/0.78) have world axes 1.000 at the ship's origin. Their 18 children have data and local axes 0.780 and world axes
+0.780, at world places equal to their scaled locals: the back barrel at z -10.11 (stock -12.96), the primary's
+barrels at (+/-0.37, -0.69, 3.25) (stock +/-0.474, -0.888, 4.16). So world = weapon world x child local, and each sits
+at 0.78 of its stock place, as the model does. The radar target (entry 52, under the computer, own slot) has world
+axes 1.000 at (0, -0.55, -5.69) = 0.78 x its local. The cockpit (entry 56) has world axes 1.000 at the root part's
+stock place.
+
+That settles point 1 below for the server's collection of the one ship dumped. The client's collection wasn't dumped
+(neither lock hook ran on a client copy), and it is the client that draws the bolts.
+
 ## Open after the review (PR 52, 2026-12-02)
 
-The second reader's review is on the PR. Two things it raised are not settled.
+The second reader's review is on the PR. It raised two things. The first is settled by the tree dump above; the
+second is open.
 
-**1. Do the fire points stay in place?** The fix multiplies each weapon's children by s on the assumption that the
+**1. Do the fire points stay in place?** (Settled: yes.) The fix multiplies each weapon's children by s on the assumption that the
 game composes a child's world transform through the weapon's own. The flights fit that, and they equally fit a rule
 where a component takes its place from its part alone and no component in between counts; under that rule the fire
 points now sit at s squared (on the Y-wing, whose barrels are all children of weapons, 61% of the stock offsets at
@@ -97,6 +127,14 @@ x s on the children and keeps the / s on the weapon.
 component's world matrix, its direction is unchanged (only the length changed, back to 1) but anything that pushes an
 offset through that matrix changes with it. What reads the flag wasn't found. Pseudo: lasers have felt fine on resized
 ships, before and after. Not measured.
+
+Pseudo, after the dump flight, looking closely from the 0.78 Y-wing: the lasers "might have been starting in front of
+me, like where they normally would be without scaling", to be checked against a normal-size Y-wing. On the server the
+primary's barrels are at their scaled places (above): 0.9 m nearer the ship's centre than stock and 10 cm nearer the
+centreline each side, about 10.5 m ahead of the cockpit's origin where stock is 11.4 m. If the bolts are drawn from
+somewhere else (the weapon's own matrix, which the fix changed from 0.78 to 1), they would start at the stock place.
+The comparison that tells: the same resized ship on the build from before the fix
+(mod/build/backup_20261111_before_lock_fix/sws_server.dll) against this one.
 
 ---
 

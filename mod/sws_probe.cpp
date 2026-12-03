@@ -1885,12 +1885,15 @@ static void map_fix_partition(uint64_t part) {
 // Y-wing's, X-wing's, TIE fighter's and TIE Reaper's, they sit under the root part's StarshipEntryComponent, under its
 // targeting computer in some ships). The scale is pushed through each one: its own axes / s (its translation stays, so
 // it is still at its scaled place), and each child's axes and translation x s. Since (A/s)(sB) = AB, that leaves every
-// descendant's world placement as it was IF the game composes a child's world transform through the weapon's own
-// transform. That rule is assumed, not measured (the second reader's point, PR 52): if a weapon's children take their
-// place from the part alone, they now sit at s squared. lock_log's tree dump (below) is there to measure it. The
-// weapon's world axes come out unit when every applied transform between the root part and the weapon is a rotation,
-// and the weapon's own is too (identity in every tree read). The cockpit's subtree is skipped: it has its own inverse.
-// NOT the targeting computer: the game doesn't apply its transform at all. The first build pushed the scale through it
+// descendant's world placement as it was, because the game composes a child's world transform through the weapon's
+// own. The second reader asked whether it does (PR 52), and lock_log's tree dump measured it on a Y-wing at 0.78
+// (2026-12-02): a component has a transform slot of its own or shares its parent's, and for all 51 components with
+// their own slot, world = the parent's slot's world x its local. The weapons have their own, so their 18 fire points
+// sit at 0.78 of their stock places with axes 0.78, as the rest of the model does. The weapon's world axes come out
+// unit when every applied transform between the root part and the weapon is a rotation, and the weapon's own is too
+// (identity in every tree read). The cockpit's subtree is skipped: it has its own inverse.
+// NOT the targeting computer: it has no transform slot of its own (it shares its parent's, the dump shows), so its
+// data transform is never used and its children compose from the entry component's. The first build pushed the scale through it
 // too, and the flight of 2026-12-02 showed what that did: on the Y-wing (weapons beside the computer) the cone test read
 // a forward axis of 1.000 and Goliaths and torpedoes locked; on the TIE Reaper (weapons under the computer) it read
 // 0.830, the weapon's own x s / s with the computer's / s never applied. The Y-wing's radar target (under its
@@ -4812,8 +4815,9 @@ static uint64_t __fastcall h_fire(uint64_t self) {
 // use, [base+9] entry capacity, [base+0xa] transform slots. Entry i is at base+0x10+i*0x20, a flattened tree in
 // pre-order: +2 its parent's entry (0xff none), +3 how many entries its subtree holds, +4 its transform slot (0xff
 // none), +0x10 the component (read in FUN_141ec8220, FUN_140cc5fe0, FUN_140bc98a0). After the entries come 0x40-byte
-// matrices: one per slot (taken to be the local transforms; not checked), then the entity's, then one world matrix per
-// slot. With lock_log on, the first few resized ships seen (a world slot whose forward axis isn't 1 long) are written
+// matrices: one per slot (the local transforms: in the flown dump each equals the component's data transform), then
+// the entity's, then one world matrix per slot. A component without a slot of its own carries its parent's slot number.
+// With lock_log on, the first few resized ships seen (a world slot whose forward axis is 0.4 to 1.6 long and not 1) are written
 // out once, an entry a line: the component's data transform (the blueprint's, as the mod left it; [component+0x10] is
 // taken to be the data), its slot's first matrix and its world matrix, the world place given in the ship's own frame.
 // From that the game's composition rule can be worked out for every component class, the weapons' fire points included.
@@ -4827,7 +4831,9 @@ static void lock_tree_dump(uint64_t base, uint8_t at) {
     if (!n || !slots) return;
     uint64_t mats = base + 0x10 + (uint64_t)cap * 0x20, ent = mats + (uint64_t)slots * 0x40;
     bool resized = false;
-    for (uint8_t k = 0; k < slots && !resized; k++) { float l = len3(ent + 0x40 + (uint64_t)k * 0x40 + 0x20); resized = l > 1e-3f && fabsf(l - 1.0f) > 0.01f; }
+    // a ship scale is 0.5 to 1.5; stock ships have slots with far larger axes (a mesh component at 140 to 200), which
+    // made the first flown dump write out two stock TIE bombers
+    for (uint8_t k = 0; k < slots && !resized; k++) { float l = len3(ent + 0x40 + (uint64_t)k * 0x40 + 0x20); resized = l > 0.4f && l < 1.6f && fabsf(l - 1.0f) > 0.01f; }
     if (!resized) return;
     AcquireSRWLockExclusive(&g_treeLk);
     TreeSeen* slot = nullptr; int same = 0; bool seen = false;

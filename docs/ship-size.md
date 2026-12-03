@@ -11,9 +11,9 @@ purpose: stretching one axis distorts the model, and the game gives the hitbox a
 Lock-on weapons lock from a resized ship. The game aims its lock tests along direction vectors that shrink or grow with
 the model, so on a resized ship the mod gives the weapons and the radar target their full-length vectors back as the
 ship loads (issue #50). Flown as host: Goliath Missiles, Proton Torpedoes and Multi-Lock Missiles from a Y-wing at 0.78,
-Ion Missiles from a TIE Reaper at 0.83, Cluster Missiles from a TIE Defender at 1.17, and Concussion and
-Anti-Starfighter Missiles (the ship wasn't noted). Every ship gets the same correction; the others haven't been flown
-with it. Not yet measured: whether each weapon's fire points sit exactly where the resized model puts them.
+Ion Missiles from a TIE Reaper at 0.83, and Cluster, Concussion and Anti-Starfighter Missiles from a TIE Defender at
+1.17. Every ship gets the same correction; the others haven't been flown with it. The fire points stay with the model:
+measured on a Y-wing at 0.78, all 18 of its weapons' fire points sat at 0.78 of their stock places.
 
 ## Sizes closest to canon
 
