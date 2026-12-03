@@ -20,8 +20,9 @@ the flight below).
 `lock_log=1` under `[server]` logs every 5 s:
 - per weapon whose cone test ran (hook on 0x1418856a0): the tests and passes, the forward axis's length the test
   read, and the last test's numbers;
-- per multi-lock weapon (hook on its acquisition, 0x14187b610): how often it looked for targets, and the length of
-  the radar target's forward axis it builds its query from.
+- per auto-lock weapon (hook on AutoLockWeaponFiring's search for targets, 0x14187b610; the multi-lock missiles are
+  one kind): how often it looked for targets, and the length of the radar target's forward axis it builds its query
+  from.
 
 ## Flown
 
@@ -47,8 +48,23 @@ nothing (client meshes, and the Reaper's weapons' own offsets).
 right whether or not the component above it contributes a transform, as long as that component's own axes are the
 identity (they are, in every blueprint read: Y-wing, TIE fighter, TIE Reaper and their AI versions).
 
-Not flown since the correction. Cluster missiles are untried (Pseudo: their lock works like the common one, but
-stacks several locks on one target).
+**2026-12-02, the corrected build** (df3db2f; Y-wing 0.78, TIE Reaper 0.83, TIE Defender 1.17, the first size above
+1 flown; probe_logs/server_20261202_201624, _202040 and _202637). Pseudo: multi-lock missiles lock; ion missiles lock
+AI starfighters; cluster missiles lock from the scaled-up Defender, and so do concussion and anti-starfighter
+missiles; Goliaths and proton torpedoes still lock. The log:
+- each of the five blueprints that loaded (ywing, ywing_ai, tiereaper, tiereaper_ai, tiedefender) logged "5 weapon and
+  radar target components keep unit axes";
+- all 292 `lock:` lines in the three flights read a forward axis of 1.000: 149 from the cone test (13,367 tests, 7,393
+  passed; cones of 8, 9, 10, 16, 18, 30 and 40 degrees) and 143 from the auto-lock search.
+
+Which line belongs to which missile wasn't matched up: the log names weapons by address. Not seen: a resized ship as a
+joiner on this build (it loads the same blueprint data), and whether laser aim assist is affected by size.
+
+**The second hook is wider than its first label.** The lines were first written as "multi-lock weapon". In these
+flights the search ran for 16 and 19 different weapons in the two longer matches, most for a few seconds each, with
+the firing data's bytes varying (path bytes 0 0 or 0 1; axis 1 or 3). FUN_14187b610 is AutoLockWeaponFiring's search
+(Q1 below), so it serves every auto-lock weapon; the short-lived ones fit AI ships' weapons, which wasn't checked.
+The label now says "auto-lock weapon". The tally has 8 slots per 5 s, so a busier window than that drops the rest.
 
 ---
 

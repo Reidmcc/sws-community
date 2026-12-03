@@ -1878,7 +1878,8 @@ static void map_fix_partition(uint64_t part) {
 // lock tests use a component's forward axis as if it were a unit vector: the target-lock cone test FUN_1418856a0 takes
 // unit(target - M.trans) . M.forward with no normalize (0x1418857c1..0x14188580c; M from FUN_141885850, the world
 // transform of the component at [firing+0x190]) and wants it >= cos(cone), so at 0.77 nothing is ever inside a cone.
-// The multi-lock's acquisition (FUN_14187b610) does the same with the shooter's radar target's matrix (its vtable +0x50):
+// The auto-lock weapons' search for targets (FUN_14187b610; multi-lock missiles are one of them) does the same with the
+// shooter's radar target's matrix (its vtable +0x50):
 // origin and forward go into a radar query (FUN_1416d7400) as they are. So the components those tests read get unit
 // world axes back: the weapons and the radar target (ClassInfos 0x144a079c0, 0x144a05710; in every starfighter they sit
 // under the root part's StarshipEntryComponent, under its targeting computer in some ships). The scale is pushed
@@ -1889,7 +1890,9 @@ static void map_fix_partition(uint64_t part) {
 // too, and the flight of 2026-12-02 showed what that did: on the Y-wing (weapons beside the computer) the cone test read
 // a forward axis of 1.000 and Goliaths and torpedoes locked; on the TIE Reaper (weapons under the computer) it read
 // 0.830, the weapon's own x s / s with the computer's / s never applied, and the Y-wing's radar target (under its
-// computer) was left the same way, so multi-lock missiles never locked. lock_log=1 shows what both tests read.
+// computer) was left the same way, so multi-lock missiles never locked. With the computer left alone, the flights of
+// the same evening read 1.000 in every test (Y-wing 0.78, TIE Reaper 0.83, TIE Defender 1.17) and every lock-on tried
+// locked. lock_log=1 shows what both tests read.
 // Research: notes/ship-scale-lock.md.
 static bool comp_axes_sane(uint64_t c) {   // a component's transform, before it is scaled: finite, and not degenerate
     for (int a = 0; a < 3; a++) {
@@ -4848,7 +4851,10 @@ static bool __fastcall h_lockcone(uint64_t firing, float nearDeg, float farDeg, 
     if (g_lockLog && firing && target) __try { lock_note(firing, nearDeg, farDeg, target, r); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return r;
 }
-// lock_log, the multi-lock's half: FUN_14187b610(firing, the shooter's radar target, ...) looks for targets to auto-lock.
+// lock_log, the auto-lock half: FUN_14187b610(firing, the shooter's radar target, ...) looks for targets to auto-lock.
+// It is the game's AutoLockWeaponFiring search, so it runs for every auto-lock weapon, not only the multi-lock missiles:
+// the flights of 2026-12-02 logged it for up to 19 weapons in a match, most of them for a few seconds each (which fits
+// the AI ships' weapons; not checked).
 // It takes the radar target's world matrix (its vtable +0x50; for the radar target component that is the getter
 // 0x14169b400, the component's own transform slot) and puts its translation and forward axis, as they are, into the
 // query FUN_1416d7400 tests targets against (cone: dot >= cos(half the cone angle)). Every 5 s, per weapon: how often it
@@ -4878,7 +4884,7 @@ static void multilock_note(uint64_t firing, uint64_t radar) {
     if (now - g_multiSince >= 5000) {
         for (auto& e : g_multiStats) {
             if (!e.calls) continue;
-            status("lock: multi-lock weapon %llx (+1a0 %u): looked for targets %d times; the radar target's forward axis length %.3f "
+            status("lock: auto-lock weapon %llx (+1a0 %u): looked for targets %d times; the radar target's forward axis length %.3f "
                    "(path bytes %u %u, axis %d)", (unsigned long long)e.firing, e.realm, e.calls, (double)e.fwd, e.c4, e.c5, e.axis);
             e = {};
         }

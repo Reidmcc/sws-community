@@ -250,7 +250,7 @@ int main() {
       put(0x1418856a0, lock, sizeof lock);
       const uint8_t pos[] = {0x48,0x8d,0x41,0x40, 0xc3};   // lea rax,[rcx+0x40]; ret
       put(0x141885f00, pos, sizeof pos); }
-    // the multi-lock's acquisition FUN_14187b610(firing, radar target, ...) (lock_log's other hook): its real prologue
+    // the auto-lock weapons' search for targets, FUN_14187b610(firing, radar target, ...) (lock_log's other hook): its real prologue
     // (16 bytes), then it returns the radar target it was given, and the matching pops
     if (map(0x141870000, 0x10000) != (void*)0x141870000) { printf("FAIL  could not map the multi-lock region\n"); return 1; }
     { const uint8_t multi[] = {0x48,0x8b,0xc4,0x55,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x8d,0x68,0xa1,
@@ -1266,7 +1266,7 @@ int main() {
         *(uint8_t**)ltarget = lvt; *(uint64_t*)(lvt + 0x80) = 0x141885f00; ((float*)(ltarget + 0x40))[2] = 100.0f;
         typedef bool(__fastcall* lockcone_t)(uint64_t, float, float, bool, uint64_t);
         bool lock1 = ((lockcone_t)0x1418856a0)((uint64_t)lfiring, 8.0f, 8.0f, true, (uint64_t)ltarget);
-        // and the multi-lock: its radar target's matrix (vtable +0x50; here at the object's +0x40) has the same 0.5 forward
+        // and the auto-lock search: its radar target's matrix (vtable +0x50; here at the object's +0x40) has the same 0.5 forward
         uint8_t* mfiring = fake_alloc(0x400); uint8_t* mh = fake_alloc(0x40); uint8_t* md = fake_alloc(0x80); uint8_t* mdata = fake_alloc(0x100);
         *(uint8_t**)(mfiring + 0x208) = mh; *(uint8_t**)(mh + 8) = md; *(uint8_t**)(md + 0x60) = mdata;
         uint8_t* mradar = fake_alloc(0x100); uint8_t* mvt = fake_alloc(0x100);
@@ -1279,7 +1279,7 @@ int main() {
         uint64_t multi2 = ((multilock_t)0x14187b610)((uint64_t)mfiring, (uint64_t)mradar, 0, 0);
         check(*(uint8_t*)0x1418856a0 == 0xFF && lock1 && lock2, "lock_log: the target-lock cone test is hooked and its result passes through");
         check(*(uint8_t*)0x14187b610 == 0xFF && multi1 == (uint64_t)mradar && multi2 == (uint64_t)mradar,
-              "lock_log: the multi-lock's acquisition is hooked and its arguments and result pass through");
+              "lock_log: the auto-lock weapons' search for targets is hooked and its arguments and result pass through");
     }
     check(torpFiring && *(uint32_t*)(torpFiring + 228) == 2 && *(int32_t*)(torpFiring + 224) == 2,
           "creep torpedoes: bombers that put capital ships first lock their AI torpedoes only onto capital ships (TargetTags 2), with no vs-AI bots loaded");
