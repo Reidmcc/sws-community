@@ -197,8 +197,9 @@ static bool g_extraOn;
 // Primary weapons from other ships (Pseudo, 2026-12-02; flown as a prototype that day: the X-wing's burst cannon on the
 // Y-wing). An [extra_items] entry with a dot, "<source ship>.<item>", gives a ship another ship's primary: the source is
 // named because one name is a different weapon on each ship (the X-wing's charge cannon and the A-wing's). The rules, as
-// Pseudo set them: the same faction only (the other's bolts are the wrong colour); only the primaries listed here, the
-// ones not every ship has; not to a ship that has its own weapon of that name, except from the B-wing, whose weapons
+// Pseudo set them: the same faction only (the other's bolts are the wrong colour); only the primaries listed here
+// (Pseudo's list: not the standard lasers, which every ship has, nor the ion cannon, which every ship but the B-wing
+// has); not to a ship that has its own weapon of that name, except from the B-wing, whose weapons
 // (laser and ion together) are its own kind; and one weapon of a name per ship from the others, plus the B-wing's.
 // need: how many barrels the weapon's firing pattern reaches (its highest BarrelIndices entry + 1, read from the game
 // data, 2026-12-02; 0 = no pattern, it fires the ship's own barrels in turn). See primary_barrels_partition.
@@ -307,8 +308,8 @@ static uint32_t fnv1a(uint32_t h, const char* t) { for (; *t; t++) { h ^= (uint8
 static int extra_normalize(int ship, const wchar_t* in, char* out, size_t cap) {
     char items[64][48]; int n = 0, dropped = 0; char cur[48]; int k = 0;
     for (const wchar_t* c = in;; c++) {
-        bool end = !*c || *c == L',' || iswspace(*c);
-        if (!end) { wchar_t w = towlower(*c); if (k < 47 && ((w >= L'a' && w <= L'z') || (w >= L'0' && w <= L'9') || w == L'_' || w == L'(' || w == L')' || w == L'.' || (w == L'-' && !k))) cur[k++] = (char)w; }
+        bool end = !*c || *c == L',' || *c == L' ' || (*c >= 9 && *c <= 13);   // comma, space, tab, the line breaks: the app's set
+        if (!end) { wchar_t w = (*c >= L'A' && *c <= L'Z') ? (wchar_t)(*c + 32) : *c; if (k < 47 && ((w >= L'a' && w <= L'z') || (w >= L'0' && w <= L'9') || w == L'_' || w == L'(' || w == L')' || w == L'.' || (w == L'-' && !k))) cur[k++] = (char)w; }
         else if (k) {
             cur[k] = 0; k = 0;
             if (!strcmp(cur, "-")) { if (!*c) break; continue; }
@@ -2182,7 +2183,7 @@ static void extra_apply() {
     for (int s = 0; s < 10; s++) if (!g_extraKit[s] || !extra_kit_ready(g_extraKit[s])) return;
     InterlockedExchange(&g_extraState, 1);
     for (int s = 0; s < 10; s++) for (int l = 0; l < 2; l++) g_extraOrig[s][l] = rd<uint64_t>(g_extraKit[s], 32 + l * 8);
-    static uint64_t add[10][64]; static char added[10][1024], gone[10][1024];
+    static uint64_t add[10][64]; static char added[10][2048], gone[10][1024];
     static uint64_t newDef[10][64]; static uint64_t newAdd[10][600];
     int na[10] = {}, nd[10] = {}, nn[10] = {}; bool change[10] = {}, defChange[10] = {};
     for (int s = 0; s < 10; s++) {
@@ -2247,7 +2248,7 @@ static void extra_apply() {
                 if (na[s] < 64) {
                     add[s][na[s]++] = src; change[s] = true;
                     char one[96]; sprintf_s(one, "%s%s (%s's, primary)", added[s][0] ? ", " : "", kExtraPrims[row].item, kExtraShips[from]);
-                    strcat_s(added[s], one);
+                    strncat_s(added[s], sizeof added[s], one, _TRUNCATE);
                 }
                 continue;
             }
@@ -2262,7 +2263,7 @@ static void extra_apply() {
             if (na[s] < 64) {
                 add[s][na[s]++] = src; change[s] = true;
                 char one[96]; sprintf_s(one, "%s%s (%s's, %s)", added[s][0] ? ", " : "", item, kExtraShips[from], rd<uint32_t>(src, 104) == 1 ? "countermeasure" : "auxiliary");
-                strcat_s(added[s], one);
+                strncat_s(added[s], sizeof added[s], one, _TRUNCATE);
             }
         }
     }
@@ -2375,10 +2376,21 @@ static void primary_barrels_partition(uint64_t part) {
     }
     if (ship < 0 || !g_extraPrimNeed[ship]) return;
     int need = g_extraPrimNeed[ship], done = 0, odd = 0, had = 0;
+    // every weapon component as read, for the log: WeaponSlot +188 (0 primary, 1 countermeasures, 2 auxiliary, from the
+    // game data's enum) and EquipmentSlot +192 have not been checked against a running game before this
+    char seen[400] = "";
+    for (uint16_t i = 0; i < n; i++) {
+        uint64_t c = rd<uint64_t>(insts, i * 8);
+        if (!c || rd<uint64_t>(c, 8) != G(0x144a079c0)) continue;
+        char one[64]; sprintf_s(one, "%sslot %d/%d: %d of %u", seen[0] ? "; " : "", rd<int32_t>(c, 188), rd<int32_t>(c, 192), rd<int32_t>(c, 184), list_n(rd<uint64_t>(c, 136)));
+        strncat_s(seen, sizeof seen, one, _TRUNCATE);
+    }
     for (uint16_t i = 0; i < n; i++) {
         uint64_t c = rd<uint64_t>(insts, i * 8);
         if (!c || rd<uint64_t>(c, 8) != G(0x144a079c0) || rd<int32_t>(c, 188) != 0) continue;
         uint64_t arr = rd<uint64_t>(c, 136); int b = rd<int32_t>(c, 184), len = (int)list_n(arr);
+        // a list this function already made (the pool's memory): the blueprint came through a second time
+        if (g_creepPool && arr >= (uint64_t)g_creepPool && arr < (uint64_t)g_creepPool + (1 << 20)) { had = b; continue; }
         bool lasers = b >= 1 && b <= 8 && len >= b && len <= 16;
         for (int k = 0; lasers && k < b; k++) if (rd<int32_t>(arr, k * 4) != -1985304289 - k) lasers = false;
         if (!lasers) { odd++; continue; }
@@ -2392,8 +2404,8 @@ static void primary_barrels_partition(uint64_t part) {
         for (int k = b; k < len; k++) *(int32_t*)(m + 16 + (need + k - b) * 4) = rd<int32_t>(arr, k * 4);
         if (write_u64(c + 136, m + 16)) done++;
     }
-    if (done) status("primaries: starship_%s's primary lists %d barrels now, its %d in turn, for the primaries it was given", kExtraShips[ship], need, had);
-    else if (odd || !had) status("primaries: starship_%s's primary weapon component isn't laid out as expected; its barrel list is left, and a primary it was given may fire from fewer barrels", kExtraShips[ship]);
+    if (done) status("primaries: starship_%s's primary lists %d barrels now, its %d in turn, for the primaries it was given (weapon components, slot/equipment: barrels of list: %s)", kExtraShips[ship], need, had, seen);
+    else if (odd || !had) status("primaries: starship_%s's primary weapon component isn't laid out as expected; its barrel list is left, and a primary it was given may fire from fewer barrels (weapon components, slot/equipment: barrels of list: %s)", kExtraShips[ship], seen);
 }
 static void extra_items_partition(uint64_t part) {
     if (g_extraState) return;

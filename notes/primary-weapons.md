@@ -48,10 +48,14 @@ flights (an inference, not rechecked): borrowed auxiliaries worked because the s
 drew in front of the cockpit on the X-wing because its aux components have `Barrels` 0 and no laser names; the Y-wing's
 turret needs entries 3 and 4, which a TIE Fighter's aux list doesn't have in those places.
 
-**Families.** A slot config has a `ConfigFamily`. The X-wing's burst cannons each have a family of their own. The
-A-wing's and X-wing's charge cannons share one, and so do the B-wing's weapons with the Y-wing's chain guns, the
-U-wing's auto cannon and the Rebel standard lasers. What the hangar does with two items of one family in a kit is not
-known; the B-wing's weapons on a ship with its own of that name are that case.
+**Families.** A slot config has a `ConfigFamily`. The X-wing's burst cannons each have a family of their own. Shared
+families: the A-wing's and X-wing's charge cannons; the TIE Fighter's and Defender's burst cannons; the TIE Fighter's,
+Interceptor's and Defender's charge cannons; and four that each pair a B-wing weapon with the Rebel weapon of the
+same name (its chain gun with the Y-wing's, its auto-aim chain gun with the Y-wing's, its auto cannon with the
+U-wing's, its lasers with the other four Rebel ships'). What the hangar does with two items of one family in a kit is
+not known. The rules allow it only with a B-wing weapon: on a ship with its own weapon of that name, on a ship also
+given another ship's (the X-wing with the Y-wing's chain gun and the B-wing's), and on any Rebel ship given the
+B-wing's laser.
 
 ## The prototype (flown 2026-12-02)
 
@@ -65,7 +69,9 @@ Not tried: the same weapon without the longer list.
 `[extra_items]` entries with a dot, `<source ship>.<item>`. The rules are Pseudo's (2026-12-02):
 
 - the same faction only (the other's bolts are the wrong colour);
-- only the primaries not every ship has (the table `kExtraPrims`), plus the B-wing's standard laser;
+- only the primaries in Pseudo's list (the table `kExtraPrims`): burst, burst auto and charge cannons, chain guns, SMGs
+  and auto cannons, plus all four of the B-wing's, its standard laser among them. Not the ion cannon: every ship has
+  one but the B-wing, and Pseudo's list doesn't give it one (the second reader's point; not yet asked);
 - not to a ship that has its own weapon of that name, except from the B-wing, whose weapons fire laser and ion
   together and are their own kind;
 - one weapon of a name per ship from the others (the first in the list's order), plus the B-wing's.
@@ -73,7 +79,9 @@ Not tried: the same weapon without the longer list.
 As a ship's blueprint loads (`primary_barrels_partition`), its primary's list grows to what the weapons it was given
 reach: its laser barrels again, in turn, ahead of whatever the list held after them. `Barrels` is left, so weapons
 without a pattern use the ship's own count. The loadout resolver gives a primary the ship doesn't offer the ship's
-default primary. The unlock list gains the ten standard lasers, so the B-wing's borrowed one counts as owned.
+default primary. The unlock list has to hold the ten standard lasers, so the B-wing's borrowed one counts as owned:
+that list is made by a local tool outside the repo (`local/tools/unlock_ids.py`, changed 2026-12-02 to take the
+default primaries), and `make_release.bat` now refuses a list without them.
 
 ## Not known
 
@@ -82,6 +90,11 @@ default primary. The unlock list gains the ten standard lasers, so the B-wing's 
   anything read that front barrel by its old place (index 4) isn't known; no X-wing primary has a front barrel type.
 - A weapon whose pattern is shorter than the ship (the TIE Fighter's `[[0,1]]` on an Interceptor or Defender) fires
   two of its cannons.
-- Damage and energy per shot when four bolts leave two cannons: by the data each bolt is its own projectile, so the
-  damage should be the source ship's.
+- Whether four bolts really leave the Y-wing's two cannons. The prototype's flight looked right, and two bolts would
+  have looked the same. For it: the Y-wing's turret has barrel type Front and the pattern `[[3],[4]]` over a list whose
+  `Barrels` is 2 (the second reader's reading), so pattern indices are places in the whole list and 2 and 3 would have
+  been past a two-entry list. To settle it: damage per trigger pull with `hit_log`, against the same cannon on the
+  X-wing.
+- `WeaponSlot` at +188 has not been read in a running game (0 is primary by the game data's enum table). The log
+  line of `primary_barrels_partition` lists every weapon component's slot and equipment values on its first real run.
 - The hangar's names for the weapons. The grid's are the app's own.

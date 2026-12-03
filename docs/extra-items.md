@@ -31,14 +31,14 @@ Each ship's hangar offers the items its customization data lists. As that data l
 Each row of the grid's first group is one ship's own weapon, such as the X-wing's burst cannon. The rules:
 
 - **The same faction only.** The other faction's bolts would be the wrong colour.
-- **Only the weapons not every ship has:** burst, burst auto and charge cannons, chain guns, the SMG and the auto cannon. Every ship has its own standard lasers and ion cannon.
+- **These weapons:** burst, burst auto and charge cannons, chain guns, the SMG and the auto cannon. Not the standard lasers, which every ship has, nor the ion cannon, which every ship but the B-wing has.
 - **Not to a ship with its own weapon of that kind.** A ship with a charge cannon doesn't get another ship's.
 - **The B-wing's weapons go to any Rebel ship,** its standard laser included, even one with a weapon of the same name: they fire laser and ion together, which no other ship's do.
-- **One weapon of a kind from the other ships.** The Y-wing can have the X-wing's charge cannon or the A-wing's, not both. Ticking one unticks the other.
+- **One weapon of a kind from the other ships.** The Y-wing can have the X-wing's charge cannon or the A-wing's, not both. Ticking one unticks the other. In a hand-edited profile that lists both, the one whose ship comes first by name is kept.
 
-**The weapon fires from the borrowing ship's own cannons.** In the game's data the mount points belong to the ship, and a weapon only says which of the ship's barrels fire together, by number. The X-wing's burst cannon fires barrels 0 to 3; the Y-wing has two. So for a ship given a weapon that reaches further than its own barrels, the mod makes the ship's barrel list longer as the ship loads, with its own cannons again in turn. The Y-wing fires the X-wing's burst cannon as two bolts from each of its two cannons.
+**The weapon fires from the borrowing ship's own cannons.** In the game's data the mount points belong to the ship, and a weapon only says which of the ship's barrels fire together, by number. The X-wing's burst cannon fires barrels 0 to 3; the Y-wing has two. So for a ship given a weapon that reaches further than its own barrels, the mod makes the ship's barrel list longer as the ship loads, with its own cannons again in turn. By the data, the Y-wing should then fire the X-wing's burst cannon as two bolts from each of its two cannons. In the one flight so far the weapon fired correctly from both cannons and the bolts weren't counted.
 
-A weapon written for fewer barrels than the ship has, like the TIE Fighter's burst cannon on an Interceptor, fires only that many of its cannons.
+By the same reading, a weapon written for fewer barrels than the ship has, like the TIE Fighter's burst cannon on an Interceptor, should fire only that many of its cannons. That hasn't been flown.
 
 It's the other ship's own weapon, with that ship's values. A ship's own primaries can't be taken away.
 
@@ -66,7 +66,7 @@ The grid shows these as a dash. The mod also leaves them out of a hand-edited pr
 
 ## Tested
 
-Primary weapons: the X-wing's burst cannon on the Y-wing was flown as a prototype on 2026-12-02. It fired from the Y-wing's two cannons with the right sound and pace, and the doubled bolts weren't noticeable. Nothing else about primaries has been flown: the other weapons, the other ships, the B-wing's weapons beside a ship's own of the same name, or the X-wing given a B-wing weapon (its barrel list has an entry of another kind after its lasers).
+Primary weapons: the X-wing's burst cannon on the Y-wing was flown as a prototype on 2026-12-02. It fired from the Y-wing's two cannons with the right sound and pace, and the doubled bolts weren't noticeable. Nothing else about primaries has been flown: the other weapons, the other ships, or the X-wing given a B-wing weapon (its barrel list has an entry of another kind after its lasers). Also not flown: two weapons of one family on a ship. In the game's data each B-wing weapon shares a family with the other Rebel ships' weapon of the same name, so a Y-wing with its own chain gun and the B-wing's holds two of one family, and so does any Rebel ship given the B-wing's standard laser. What the hangar does with that isn't known.
 
 The Reaper's tractor beam on the Defender was flown on 2026-10-30. It showed in the hangar and the briefing room, and worked in flight.
 

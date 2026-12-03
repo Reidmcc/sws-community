@@ -283,12 +283,13 @@ namespace SwsSettings
         public static string Normalize(int ship, string raw)
         {
             var items = new List<string>();
-            foreach (var part in (raw ?? "").Split(new[] { ',', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+            // ASCII only, as the DLL does it: A-Z lowered by hand, and the DLL's separators (comma, space, tab, line breaks)
+            foreach (var part in (raw ?? "").Split(new[] { ',', ' ', '\t', '\n', '\v', '\f', '\r' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 var sb = new StringBuilder();
-                foreach (char c0 in part.ToLowerInvariant())
+                foreach (char c0 in part)
                 {
-                    char c = c0;
+                    char c = c0 >= 'A' && c0 <= 'Z' ? (char)(c0 + 32) : c0;
                     if (sb.Length >= 47) break;
                     if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '(' || c == ')' || c == '.' || (c == '-' && sb.Length == 0)) sb.Append(c);
                 }

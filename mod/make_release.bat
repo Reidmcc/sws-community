@@ -9,6 +9,9 @@ set "VER=%~1"
 set "HERE=%~dp0"
 if not exist "%HERE%build\unlock_ids.txt" (echo build\unlock_ids.txt is missing: generate it first. & exit /b 1)
 if not exist "%HERE%build\limits.ini" (echo build\limits.ini is missing: run tools\gen_limits.py first. & exit /b 1)
+rem the unlock list must be one made since primaries could be given (2026-12-02): it then holds the ships' standard lasers,
+rem here the X-wing's; an older list would leave a borrowed B-wing laser showing the unlock icon
+findstr /b /c:"22184333 " "%HERE%build\unlock_ids.txt" >nul || (echo build\unlock_ids.txt is from before primaries could be given: regenerate it with the local tools. & exit /b 1)
 
 call "%HERE%build_server.bat" || exit /b 1
 call "%HERE%build_app.bat" || exit /b 1
