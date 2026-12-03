@@ -49,6 +49,17 @@ Found by the second reader (review on the PR): the joiner case above, the timing
   using the data's value, and a custom match's pick may not go through this prefab alone). Nothing in the mod
   depends on it: the auto-start writes MapIndex 0 and the game picks. The app and the docs say "Random" and make no
   claim about Abyss. A way to settle it later: log the map level that actually loads, over some random starts.
+- **2026-12-02: the 30 s path ran in the game, twice** (flights made for the ship-size lock fix).
+  - probe_logs/server_20261202_182004: EA sent no loadouts at all. The start fired 30.0 s after the main menu was up
+    and the lobby's message came a second later. Pseudo: the TIE Reaper's loadout was as expected (the only ship
+    looked at), which fits the mod's own saved loadouts being laid over whatever EA sends, or doesn't.
+  - probe_logs/server_20261202_202040: EA's loadouts arrived at 20:21:28.471, 0.13 s before the 30 s mark. The start
+    fired at the mark, so 0.13 s after the loadouts and not the usual 1.5 s, and reached the lobby in 0.9 s. The log
+    said "no loadouts from EA 30 s after the main menu; starting anyway" and then, on the start line, "EA's loadouts
+    in". The first line was wrong: it fired whenever the 1.5 s hadn't passed, loadouts or not. It now fires only when
+    EA sent none. The timing is unchanged: at 30 s the start no longer waits for loadouts to settle.
+  - In two other launches that evening (_201624, _202637) the start came 14.2 s and 23.5 s after the menu with EA's
+    loadouts in, so EA's reply took about 12.7 s and 22 s: it is not always the 10 to 12 s seen in October.
 
 ---
 
