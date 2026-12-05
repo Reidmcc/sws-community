@@ -2151,16 +2151,42 @@ static uint64_t extra_kit_item(uint64_t asset, const char* item) {
 // one of a kit's lists (0 AdditionalConfigs +32, 1 DefaultConfigs +40) as the kit had it before any change
 static uint64_t g_extraOrig[10][2];
 static uint32_t list_n(uint64_t arr) { return arr ? rd<uint32_t>(arr - 4, 0) : 0; }
-// a primary (slot type 0) a ship's kit holds stock, by item name
+// a primary (slot type 0) a ship's kit holds stock, by item name. Its Config (+96) is NOT required: flown 2026-12-05,
+// the Y-wing's chain guns were refused here ("the ywing's kit has no primary named chain_gun") though the kit lists them
+// (AdditionalConfigs, read in the game data, TelemetryName chain_gun, ID 0). Those two slot configs, and the TIE
+// bomber's two, are the only primaries whose Config points at a file the data reader here can't find, so the likely
+// cause was a Config not filled in when the kits were read; which condition failed was not seen (extra_prim_why logs
+// it if a lookup fails again). The slot config is the same object the source ship's own hangar offers either way.
 static uint64_t extra_kit_prim(int ship, const char* item) {
     for (int l = 0; l < 2; l++) {
         uint64_t arr = g_extraOrig[ship][l];
         for (uint32_t k = 0; k < list_n(arr) && k < 512; k++) {
             uint64_t c = rd<uint64_t>(arr, k * 8);
-            if (c && rd<uint64_t>(c, 8) == G(0x1449fc3f0) && rd<uint32_t>(c, 104) == 0 && rd<uint64_t>(c, 96) && !strcmp(safe_str(rd<uint64_t>(c, 48)), item)) return c;
+            if (c && rd<uint64_t>(c, 8) == G(0x1449fc3f0) && rd<uint32_t>(c, 104) == 0 && !strcmp(safe_str(rd<uint64_t>(c, 48)), item)) return c;
         }
     }
     return 0;
+}
+// a primary lookup failed: what the source kit holds, so the log says which assumption was wrong (every entry of that
+// name with its class, slot type and Config; and the names of the kit's weapon slot configs of type 0)
+static void extra_prim_why(int ship, const char* item) {
+    char same[400] = "", prims[600] = "";
+    for (int l = 0; l < 2; l++) {
+        uint64_t arr = g_extraOrig[ship][l];
+        for (uint32_t k = 0; k < list_n(arr) && k < 512; k++) {
+            uint64_t c = rd<uint64_t>(arr, k * 8); if (!c) continue;
+            bool slotCfg = rd<uint64_t>(c, 8) == G(0x1449fc3f0);
+            char nm[64]; strcpy_s(nm, safe_str(rd<uint64_t>(c, 48)));
+            char one[160];
+            if (!strcmp(nm, item)) {
+                sprintf_s(one, "%s%s list entry %u: %s, slot type %u, Config %s", same[0] ? "; " : "", l ? "default" : "unlockable", k,
+                          slotCfg ? "a weapon slot config" : "another class", rd<uint32_t>(c, 104), rd<uint64_t>(c, 96) ? "set" : "empty");
+                strncat_s(same, sizeof same, one, _TRUNCATE);
+            }
+            if (slotCfg && rd<uint32_t>(c, 104) == 0) { sprintf_s(one, "%s%s", prims[0] ? ", " : "", nm); strncat_s(prims, sizeof prims, one, _TRUNCATE); }
+        }
+    }
+    status("extra items:   the %s's kit, entries named %s: %s; its type-0 weapon slot configs: %s", kExtraShips[ship], item, same[0] ? same : "none", prims[0] ? prims : "none");
 }
 // a countermeasure (1) or auxiliary (2) slot config's slot type, else 0
 static uint32_t ws_type(uint64_t c) {
@@ -2244,10 +2270,14 @@ static void extra_apply() {
             if (strchr(item, '.')) {   // a primary: from the ship the entry names, its own slot config
                 int row = extra_prim(s, item); if (row < 0) continue;
                 int from = kExtraPrims[row].ship; uint64_t src = extra_kit_prim(from, kExtraPrims[row].item);
-                if (!src) { status("extra items: the %s's kit has no primary named %s; %s doesn't get it", kExtraShips[from], kExtraPrims[row].item, kExtraShips[s]); continue; }
+                if (!src) {
+                    status("extra items: the %s's kit has no primary named %s; %s doesn't get it", kExtraShips[from], kExtraPrims[row].item, kExtraShips[s]);
+                    extra_prim_why(from, kExtraPrims[row].item); continue;
+                }
                 if (na[s] < 64) {
                     add[s][na[s]++] = src; change[s] = true;
-                    char one[96]; sprintf_s(one, "%s%s (%s's, primary)", added[s][0] ? ", " : "", kExtraPrims[row].item, kExtraShips[from]);
+                    char one[128]; sprintf_s(one, "%s%s (%s's, primary%s)", added[s][0] ? ", " : "", kExtraPrims[row].item, kExtraShips[from],
+                                             rd<uint64_t>(src, 96) ? "" : "; its weapon data wasn't filled in yet");
                     strncat_s(added[s], sizeof added[s], one, _TRUNCATE);
                 }
                 continue;
@@ -2362,8 +2392,28 @@ static uint64_t __fastcall h_resolve(uint64_t pv, uint64_t kit, uint64_t outVec)
 // cannons, as far as that ship's list goes. For a ship given a primary whose pattern reaches further than its Barrels,
 // the list is made longer as the ship's blueprint loads: its laser barrels repeated in turn up to the reach, then
 // whatever the list held after them (the X-wing's has a fifth entry of another type). Barrels itself is left, so the
-// ship's own weapons, which use it, fire as before. Flown as the prototype: the Y-wing's [a, b] as [a, b, a, b] fired the
-// X-wing's burst cannon from its two cannons, with the right sound and pace; the doubled bolts weren't noticeable.
+// ship's own weapons, which use it, fire as before.
+// WHAT HAS FLOWN (corrected 2026-12-05): NOT a lengthened list. The prototype of 12-02 and the general build's flights of
+// 12-05 all logged that no weapon component was found, so every borrowed primary so far fired over the ship's STOCK list:
+// the X-wing's burst cannon ([[0,1,2,3]]) over the Y-wing's two entries looked and sounded right (what the game did with
+// indexes 2 and 3 is not known: nothing crashed), and the B-wing's laser over the X-wing's [L1 L2 L3 L4 F1] landed one
+// laser and one ion hit per step at the B-wing's own pace (hit log, 12-05). A weapon whose firing data sets
+// AssignBarrelIndexToProjectileIndex (the B-wing's: indexes 0-2 its laser bolt, 3-4 its ion bolt) picks the bolt by the
+// INDEX, so on another ship the ion bolts leave from whatever that ship lists at 3 and 4.
+// The weapon components of a ship: they are NOT in the partition's instance list (flown 2026-12-05 and, unread at the
+// time, in the prototype flight of 12-02: both logged no weapon component at all, so no barrel list has been changed in
+// any flight before this). They hang in the entity's component tree, the way the ship-scale code reaches them: the
+// StarshipEntityData's Components (+0x60), then each component's own Components (+0x70), the weapons under the entry.
+static void weapon_comps_walk(uint64_t c, int depth, uint64_t* out, int& n, int cap, int& visited) {
+    if (!c || ++visited > 4096) return;
+    if (rd<uint64_t>(c, 8) == G(0x144a079c0)) {
+        for (int i = 0; i < n; i++) if (out[i] == c) return;
+        if (n < cap) out[n++] = c;
+    }
+    if (depth >= 16) return;
+    uint64_t kids = rd<uint64_t>(c, 0x70); uint32_t nk = kids ? rd<uint32_t>(kids - 4, 0) : 0;
+    for (uint32_t j = 0; j < nk && j < 512; j++) weapon_comps_walk(rd<uint64_t>(kids, j * 8), depth + 1, out, n, cap, visited);
+}
 static void primary_barrels_partition(uint64_t part) {
     uint64_t insts = rd<uint64_t>(part, 0x20); uint16_t n = rd<uint16_t>(part, 0x28); int ship = -1;
     for (uint16_t i = 0; insts && i < n && ship < 0; i++) {
@@ -2376,18 +2426,24 @@ static void primary_barrels_partition(uint64_t part) {
     }
     if (ship < 0 || !g_extraPrimNeed[ship]) return;
     int need = g_extraPrimNeed[ship], done = 0, odd = 0, had = 0;
+    uint64_t comps[32]; int nc = 0, visited = 0;
+    for (uint16_t i = 0; i < n; i++) {
+        uint64_t ent = rd<uint64_t>(insts, i * 8);
+        if (!ent || rd<uint64_t>(ent, 8) != G(0x1449fad80)) continue;
+        uint64_t arr = rd<uint64_t>(ent, 0x60); uint32_t cnt = arr ? rd<uint32_t>(arr - 4, 0) : 0;
+        for (uint32_t k = 0; k < cnt && k < 512; k++) weapon_comps_walk(rd<uint64_t>(arr, k * 8), 0, comps, nc, 32, visited);
+    }
     // every weapon component as read, for the log: WeaponSlot +188 (0 primary, 1 countermeasures, 2 auxiliary, from the
     // game data's enum) and EquipmentSlot +192 have not been checked against a running game before this
     char seen[400] = "";
-    for (uint16_t i = 0; i < n; i++) {
-        uint64_t c = rd<uint64_t>(insts, i * 8);
-        if (!c || rd<uint64_t>(c, 8) != G(0x144a079c0)) continue;
+    for (int i = 0; i < nc; i++) {
+        uint64_t c = comps[i];
         char one[64]; sprintf_s(one, "%sslot %d/%d: %d of %u", seen[0] ? "; " : "", rd<int32_t>(c, 188), rd<int32_t>(c, 192), rd<int32_t>(c, 184), list_n(rd<uint64_t>(c, 136)));
         strncat_s(seen, sizeof seen, one, _TRUNCATE);
     }
-    for (uint16_t i = 0; i < n; i++) {
-        uint64_t c = rd<uint64_t>(insts, i * 8);
-        if (!c || rd<uint64_t>(c, 8) != G(0x144a079c0) || rd<int32_t>(c, 188) != 0) continue;
+    for (int i = 0; i < nc; i++) {
+        uint64_t c = comps[i];
+        if (rd<int32_t>(c, 188) != 0) continue;
         uint64_t arr = rd<uint64_t>(c, 136); int b = rd<int32_t>(c, 184), len = (int)list_n(arr);
         // a list this function already made (the pool's memory): the blueprint came through a second time
         if (g_creepPool && arr >= (uint64_t)g_creepPool && arr < (uint64_t)g_creepPool + (1 << 20)) { had = b; continue; }

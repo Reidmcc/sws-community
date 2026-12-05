@@ -740,6 +740,9 @@ int main() {
         uint8_t* xBurst = slot("burst", 0); uint8_t* xCharge = slot("charge_cannon", 0); uint8_t* yChain = slot("chain_gun", 0);
         uint8_t* aCharge = slot("charge_cannon", 0); uint8_t* bChain = slot("chain_gun", 0); uint8_t* dBurst = slot("burst", 0);
         uint8_t* uLaser = slot("factory_standard_prim_weap", 0);
+        // the Y-wing's chain gun with its Config not filled in when the kits are read: flown 2026-12-05, the mod refused
+        // the real one, and requiring a Config is the likely reason (the cause itself was not seen). It must still be given.
+        *(uint64_t*)(yChain + 96) = 0;
         uint8_t* defAdd = list({ defChaff, nullptr, dBurst });   // the second entry not filled in yet
         uint8_t* awingAdd = list({ slot("stealth", 2), aCharge }); uint8_t* xwingAdd = list({ xwingTorp, xBurst, xCharge });
         struct K { const char* name; uint8_t* add; uint8_t* def; } kits[10] = {
@@ -836,10 +839,21 @@ int main() {
             int k = 0; for (int32_t x : v) ((int32_t*)a)[k++] = x; return a; };
         auto wcomp = [](uint8_t* hashes, int32_t barrels, int32_t slotKind) {
             uint8_t* c = fake_alloc(0x100); *(uint64_t*)(c + 8) = 0x144a079c0; *(uint8_t**)(c + 136) = hashes; *(int32_t*)(c + 184) = barrels; *(int32_t*)(c + 188) = slotKind; return c; };
+        // As in the game (flown 2026-12-05: a search of the partition's instance list found no weapon component): the
+        // instance list holds the blueprint and the entity only. The weapon components hang in the entity's tree, root
+        // part > entry > weapons, and that is the only way to them here.
         auto shipPart = [](const char* name, std::initializer_list<uint8_t*> comps) {
             uint8_t* bp = fake_alloc(0x80); *(uint64_t*)(bp + 8) = 0x144ade220; *(const char**)(bp + 0x18) = name;
-            uint8_t** in = (uint8_t**)fake_alloc(8 * (comps.size() + 1)); in[0] = bp; int k = 1; for (uint8_t* c : comps) in[k++] = c;
-            uint8_t* p = fake_alloc(0x40); *(uint8_t***)(p + 0x20) = in; *(uint16_t*)(p + 0x28) = (uint16_t)(comps.size() + 1); return p; };
+            auto arr = [](std::initializer_list<uint8_t*> cs) {
+                uint8_t* a = fake_alloc(16 + cs.size() * 8 + 8); *(uint32_t*)(a + 12) = (uint32_t)cs.size();
+                size_t i = 0; for (uint8_t* c : cs) ((uint8_t**)(a + 16))[i++] = c; return a + 16; };
+            uint8_t* entry = fake_alloc(0x100); *(uint64_t*)(entry + 8) = 0x144a38580; *(uint64_t*)(entry + 0x70) = (uint64_t)arr(comps);
+            uint8_t* locator = fake_alloc(0x100); *(uint64_t*)(locator + 8) = 0x144999000;   // a part with no children
+            uint8_t* root = fake_alloc(0x100); *(uint64_t*)(root + 8) = 0x1449fa760; *(uint64_t*)(root + 0x70) = (uint64_t)arr({ locator, entry });
+            uint8_t* mesh = fake_alloc(0x100); *(uint64_t*)(mesh + 8) = 0x144a035c0;
+            uint8_t* ent = fake_alloc(0x100); *(uint64_t*)(ent + 8) = 0x1449fad80; *(uint64_t*)(ent + 0x60) = (uint64_t)arr({ mesh, root });
+            uint8_t** in = (uint8_t**)fake_alloc(16); in[0] = bp; in[1] = ent;
+            uint8_t* p = fake_alloc(0x40); *(uint8_t***)(p + 0x20) = in; *(uint16_t*)(p + 0x28) = 2; return p; };
         const int32_t L1 = -1985304289, L2 = -1985304290, L3 = -1985304291, L4 = -1985304292, F1 = -870372625;
         uint8_t* xList = ints({ L1, L2, L3, L4, F1 }); uint8_t* xPrim = wcomp(xList, 4, 0);
         uint8_t* tbList = ints({ L1, L2 }); uint8_t* tbPrim = wcomp(tbList, 2, 0); uint8_t* tbAuxList = ints({ L1, L2 }); uint8_t* tbAux = wcomp(tbAuxList, 2, 2);
