@@ -36,7 +36,9 @@ Each row of the grid's first group is one ship's own weapon, such as the X-wing'
 - **The B-wing's weapons go to any Rebel ship,** its standard laser included, even one with a weapon of the same name: they fire laser and ion together, which no other ship's do.
 - **One weapon of a kind from the other ships.** The Y-wing can have the X-wing's charge cannon or the A-wing's, not both. Ticking one unticks the other. In a hand-edited profile that lists both, the one whose ship comes first by name is kept.
 
-**The weapon fires from the borrowing ship's own cannons.** In the game's data the mount points belong to the ship, and a weapon only says which of the ship's barrels fire together, by number. The X-wing's burst cannon fires barrels 0 to 3; the Y-wing has two. So for a ship given a weapon that reaches further than its own barrels, the mod makes the ship's barrel list longer as the ship loads, with its own cannons again in turn. By the data, the Y-wing should then fire the X-wing's burst cannon as two bolts from each of its two cannons. In the one flight so far the weapon fired correctly from both cannons and the bolts weren't counted.
+**The weapon fires from the borrowing ship's own cannons.** In the game's data the mount points belong to the ship, and a weapon only says which of the ship's barrels fire together, by number. The X-wing's burst cannon fires barrels 0 to 3; the Y-wing has two. So for a ship given a weapon that reaches further than its own barrels, the mod makes the ship's barrel list longer as the ship loads, with its own cannons again in turn. By the data, the Y-wing should then fire the X-wing's burst cannon as two bolts from each of its two cannons, with the damage the weapon does on the X-wing. No flight has had a lengthened list yet: in the flights of 2026-12-02 and 12-05 the mod didn't find the ships' weapon parts and left every list as it was (fixed since, not flown).
+
+A borrowed weapon's damage is the weapon's own, bolt for bolt: the weapon's pattern decides how many bolts fire per shot, and the ship's cannon count doesn't. Measured once: the B-wing's laser on an X-wing landed one laser hit and one ion hit per step, at the same pace as on the B-wing.
 
 By the same reading, a weapon written for fewer barrels than the ship has, like the TIE Fighter's burst cannon on an Interceptor, should fire only that many of its cannons. That hasn't been flown.
 
@@ -66,7 +68,13 @@ The grid shows these as a dash. The mod also leaves them out of a hand-edited pr
 
 ## Tested
 
-Primary weapons: the X-wing's burst cannon on the Y-wing was flown as a prototype on 2026-12-02. It fired from the Y-wing's two cannons with the right sound and pace, and the doubled bolts weren't noticeable. Nothing else about primaries has been flown: the other weapons, the other ships, or the X-wing given a B-wing weapon (its barrel list has an entry of another kind after its lasers). Also not flown: two weapons of one family on a ship. In the game's data each B-wing weapon shares a family with the other Rebel ships' weapon of the same name, so a Y-wing with its own chain gun and the B-wing's holds two of one family, and so does any Rebel ship given the B-wing's standard laser. What the hangar does with that isn't known.
+Primary weapons, flown on Steam's copy, all over the ships' stock barrel lists (above):
+
+- 2026-12-02, a prototype: the X-wing's burst cannon on the Y-wing fired from the Y-wing's two cannons with the right sound and pace.
+- 2026-12-05: the B-wing's chain gun and auto-aim chain gun showed in the X-wing's and A-wing's hangars and worked when equipped. The B-wing's standard laser was flown on the X-wing and measured against the B-wing's own with the hit log: the same hits per step, at the same pace.
+- 2026-12-05: the Y-wing's two chain guns did not show on the X-wing or A-wing. The mod had refused them. Fixed since, not flown.
+
+Not flown: a lengthened barrel list; the Empire's ships; a weapon written for fewer barrels than the ship has; the Y-wing with its own chain gun and the B-wing's (in the game's data those two share a family, as the B-wing's laser does with the X-wing's own, which was fine).
 
 The Reaper's tractor beam on the Defender was flown on 2026-10-30. It showed in the hangar and the briefing room, and worked in flight.
 
