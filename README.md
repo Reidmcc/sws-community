@@ -57,7 +57,9 @@ seconds in. The launcher gives it the environment the EA app would, and the runn
   installs its own (seen with one purchase, December 2026).
 - **The EA app's copy is supported** (since v0.5.0): tested then in a custom match vs AI, with the mod's unlocks,
   loadouts and creep settings working. What has been added since is built for it too, but has mostly been flown on
-  Steam's copy only. It needs the EA app running and signed in.
+  Steam's copy only. It needs the EA app running and signed in. A copy that was just installed or reinstalled has to
+  be started once from the EA app first: until then EA shows an "Activate your game" window in place of the game
+  (seen once, after a reinstall, December 2026).
 - **Known limitation on a new account:** the loadout screens don't show the list of a loadout's components under it.
   Seen on a new EA account, where the game does the same without the mod; we think a new Steam account is the same. It
   seems to wait until the account has earned some customization.

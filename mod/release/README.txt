@@ -50,6 +50,8 @@ One-time setup
    (your path may differ):
        [launch]
        game=C:\Program Files\EA Games\STAR WARS Squadrons\starwarssquadrons.exe
+   EA app copy only: if you have just installed or reinstalled the game, start it once from the EA app and quit,
+   before using the mod. Until then EA shows an "Activate your game" window and the game doesn't start.
 2. Put this folder anywhere outside the game folder, for example on your Desktop.
 3. A network path between the players. The tested way is Tailscale (tailscale.com, free): everyone installs it, and the
    host shares their PC with the others in Tailscale's admin page. The host's address is their Tailscale IP (100.x.y.z).
