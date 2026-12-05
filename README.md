@@ -191,8 +191,9 @@ the AI "creep" ships are left alone.
   to capital ships.
 - [Players against capital ships](docs/players-vs-capital-ships.md): how much players' hits hurt capital ships, and the
   Bomber Escort Fleet Battle mode where only the bomber creep sink them.
-- [Extra countermeasures and auxiliaries](docs/extra-items.md): let a ship carry another ship's countermeasures and
-  auxiliaries, like a tractor beam on the TIE Defender, or take its own away. In any profile, a loadout slot holding an
+- [Extra weapons and items](docs/extra-items.md): let a ship carry another ship's primary weapons, countermeasures and
+  auxiliaries, like the X-wing's burst cannon on the Y-wing or a tractor beam on the TIE Defender, or take its own
+  countermeasures and auxiliaries away. In any profile, a loadout slot holding an
   item the ship doesn't offer flies the ship's default instead of an empty slot.
 - [Match rules](docs/match-rules.md): morale, timers and scores for Fleet Battles and Dogfight.
 - [Limits](docs/limits.md): the range each value may take, and what happens outside it.

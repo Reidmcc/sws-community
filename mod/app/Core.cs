@@ -182,15 +182,61 @@ namespace SwsSettings
     // Game/Localization/WSLocalization_English, but nothing in an item's data names its entry, so each item was matched
     // from the game's descriptions and Pseudo's eye). The New Republic calls the anti-fighter missile Quick-Lock; the grid
     // uses the Empire's name, as the community does (Pseudo, 2026-10-30).
-    // Rows: countermeasures, then auxiliaries, each sorted by name.
+    // Rows: primary weapons, then countermeasures, then auxiliaries, each sorted by name.
+    // Primary weapons (Pseudo, 2026-12-02): a row is one ship's own weapon, "<ship>.<item>" in the profile file, because a
+    // name is a different weapon on each ship. The rules are the DLL's (extra_prim): the same faction only; only the
+    // primaries not every ship has; not to a ship with its own weapon of that name, except from the B-wing; one weapon of a
+    // name per ship from the others, plus the B-wing's. Their names here are the app's own, not yet the hangar's.
     static class ExtraItems
     {
         public static readonly string[] Ships = { "xwing", "ywing", "awing", "uwing", "bwing", "tiefighter", "tiebomber", "tieinterceptor", "tiereaper", "tiedefender" };
         public static readonly string[] ShipNames = { "X-wing", "Y-wing", "A-wing", "U-wing", "B-wing", "TIE Fighter", "TIE Bomber", "TIE Interceptor", "TIE Reaper", "TIE Defender" };
         static readonly bool[] NoShields = { false, false, false, false, false, true, true, true, false, false };   // the 2-system TIEs
-        public class Item { public string Id, Name; public bool Countermeasure; public string[] Stock; }
+        public class Item { public string Id, Name; public bool Countermeasure, Primary; public string[] Stock; public int Kind { get { return Primary ? 0 : Countermeasure ? 1 : 2; } } }
         static Item I(string id, string name, bool cm, params string[] stock) { return new Item { Id = id, Name = name, Countermeasure = cm, Stock = stock }; }
-        public static readonly Item[] All = new[] {
+        // the primaries a ship's kit holds that others of its faction may be given: the DLL's kExtraPrims
+        static readonly string[][] Prims = {
+            new[] { "burst", "auto_cannon_burst", "charge_cannon" },   // xwing
+            new[] { "chain_gun", "auto_cannon_chain_gun" },            // ywing
+            new[] { "charge_cannon", "smg" },                          // awing
+            new[] { "auto_cannon_standard" },                          // uwing
+            new[] { "factory_standard_prim_weap", "auto_cannon_standard", "chain_gun", "auto_cannon_chain_gun" },   // bwing
+            new[] { "burst", "auto_cannon_burst", "charge_cannon" },   // tiefighter
+            new[] { "chain_gun", "auto_cannon_chain_gun" },            // tiebomber
+            new[] { "charge_cannon", "smg" },                          // tieinterceptor
+            new[] { "auto_cannon_standard" },                          // tiereaper
+            new[] { "burst", "charge_cannon" },                        // tiedefender
+        };
+        static string PrimName(string item)
+        {
+            switch (item)
+            {
+                case "burst": return "Burst Cannon";
+                case "auto_cannon_burst": return "Burst Auto Cannon";
+                case "charge_cannon": return "Charge Cannon";
+                case "chain_gun": return "Chaingun";
+                case "auto_cannon_chain_gun": return "Chaingun Auto-Aim";
+                case "smg": return "SMG";
+                case "auto_cannon_standard": return "Laser Auto Cannon";
+                default: return "Laser";
+            }
+        }
+        static IEnumerable<Item> PrimItems()
+        {
+            for (int s = 0; s < Prims.Length; s++)
+                foreach (var item in Prims[s])
+                    yield return new Item { Id = Ships[s] + "." + item, Name = ShipNames[s] + " " + PrimName(item), Primary = true, Stock = new[] { Ships[s] } };
+        }
+        // "<source>.<item>" for a ship: may that ship be given it (the DLL's extra_prim)
+        public static bool PrimOk(int ship, string id)
+        {
+            int dot = id.IndexOf('.'); if (dot <= 0 || id[0] == '-') return false;
+            int src = Array.IndexOf(Ships, id.Substring(0, dot)); string item = id.Substring(dot + 1);
+            if (src < 0 || src == ship || (src < 5) != (ship < 5) || !Prims[src].Contains(item)) return false;
+            bool own = item == "factory_standard_prim_weap" || Prims[ship].Contains(item);
+            return src == 4 || !own;
+        }
+        public static readonly Item[] All = PrimItems().Concat(new[] {
             I("chaff_particles", "Chaff Particles", true, "awing", "bwing", "tiebomber", "tiedefender", "tiefighter", "tieinterceptor", "tiereaper", "uwing", "xwing", "ywing"),
             I("flare_warheads", "Seeker Warheads", true, "awing", "bwing", "tiebomber", "tiedefender", "tiefighter", "tieinterceptor", "tiereaper", "uwing", "xwing", "ywing"),
             I("missile_corrupter", "Sensor Inverter", true, "awing", "tiedefender", "tieinterceptor"),
@@ -222,44 +268,62 @@ namespace SwsSettings
             I("shield_buff", "Tactical Shield", false, "tiereaper", "uwing"),
             I("stealth", "Targeting Jammer", false, "awing", "tieinterceptor"),
             I("tractor_beam", "Tractor Beam", false, "tiereaper", "uwing"),
-        }.OrderBy(it => it.Countermeasure ? 0 : 1).ThenBy(it => it.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+        }).OrderBy(it => it.Kind).ThenBy(it => it.Primary ? Array.IndexOf(Ships, it.Stock[0]) : 0).ThenBy(it => it.Name, StringComparer.OrdinalIgnoreCase).ToArray();
         // an item the ship can't take: the B-wing's wing rotation, and the two beams, anywhere but their own ships (the beams
         // are drawn from their ship's laser mounts), and the Defender's power system without shields
-        public static bool Impossible(int ship, string id) { return id == "aux_bwing_rotation" || id == "sec_ionbeam" || id == "beam" || id == "laser_turret" || (id == "aux_advancedpowersystem" && NoShields[ship]); }
+        public static bool Impossible(int ship, string id)
+        {
+            if (id.IndexOf('.') >= 0) return !PrimOk(ship, id);   // a primary
+            return id == "aux_bwing_rotation" || id == "sec_ionbeam" || id == "beam" || id == "laser_turret" || (id == "aux_advancedpowersystem" && NoShields[ship]);
+        }
         public static bool IsStock(int ship, Item it) { return it.Stock.Contains(Ships[ship]); }
-        // the DLL's extra_normalize: lowercase, [a-z0-9_()] only plus a leading '-' (a stock item taken away), duplicates and
-        // impossible additions dropped, sorted by byte
+        // the DLL's extra_normalize: lowercase, [a-z0-9_().] only plus a leading '-' (a stock item taken away), duplicates and
+        // impossible additions dropped, sorted by byte; then, of the primaries, one weapon of a name from the ships other than
+        // the B-wing (the first in that order)
         public static string Normalize(int ship, string raw)
         {
             var items = new List<string>();
-            foreach (var part in (raw ?? "").Split(new[] { ',', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+            // ASCII only, as the DLL does it: A-Z lowered by hand, and the DLL's separators (comma, space, tab, line breaks)
+            foreach (var part in (raw ?? "").Split(new[] { ',', ' ', '\t', '\n', '\v', '\f', '\r' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 var sb = new StringBuilder();
-                foreach (char c0 in part.ToLowerInvariant())
+                foreach (char c0 in part)
                 {
-                    char c = c0;
+                    char c = c0 >= 'A' && c0 <= 'Z' ? (char)(c0 + 32) : c0;
                     if (sb.Length >= 47) break;
-                    if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '(' || c == ')' || (c == '-' && sb.Length == 0)) sb.Append(c);
+                    if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '(' || c == ')' || c == '.' || (c == '-' && sb.Length == 0)) sb.Append(c);
                 }
                 string id = sb.ToString();
-                if (id.Length == 0 || id == "-" || (id[0] != '-' && Impossible(ship, id)) || items.Contains(id)) continue;
+                if (id.Length == 0 || id == "-" || (id[0] != '-' && Impossible(ship, id)) || (id[0] == '-' && id.IndexOf('.') >= 0) || items.Contains(id)) continue;
                 if (items.Count < 64) items.Add(id);
             }
             items.Sort(StringComparer.Ordinal);
-            return string.Join(",", items);
+            var kept = new List<string>();
+            foreach (var id in items)
+            {
+                int dot = id.IndexOf('.');
+                if (dot > 0 && !id.StartsWith("bwing.", StringComparison.Ordinal) &&
+                    kept.Any(k => k.IndexOf('.') > 0 && !k.StartsWith("bwing.", StringComparison.Ordinal) && k.Substring(k.IndexOf('.') + 1) == id.Substring(dot + 1))) continue;
+                kept.Add(id);
+            }
+            return string.Join(",", kept);
         }
         // the stock items of one kind (countermeasures or auxiliaries) a ship keeps; it must keep MinStock of them, so the
         // game can always fill its countermeasure slot and both aux slots
         public static int MinStock(bool countermeasure) { return countermeasure ? 1 : 2; }
         public static int StockLeft(int ship, string list, bool countermeasure)
         {
-            return All.Count(it => it.Countermeasure == countermeasure && IsStock(ship, it) && !Has(list, "-" + it.Id));
+            return All.Count(it => !it.Primary && it.Countermeasure == countermeasure && IsStock(ship, it) && !Has(list, "-" + it.Id));
         }
         public static bool Has(string list, string id) { return !string.IsNullOrEmpty(list) && list.Split(',').Contains(id); }
         public static string Toggle(int ship, string list, string id, bool on)
         {
             var items = string.IsNullOrEmpty(list) ? new List<string>() : list.Split(',').ToList();
-            items.Remove(id); if (on) items.Add(id);
+            items.Remove(id);
+            int dot = id.IndexOf('.');
+            if (on && dot > 0 && !id.StartsWith("bwing.", StringComparison.Ordinal))   // a primary replaces another ship's weapon of the same name
+                items.RemoveAll(k => k.IndexOf('.') > 0 && !k.StartsWith("bwing.", StringComparison.Ordinal) && k.Substring(k.IndexOf('.') + 1) == id.Substring(dot + 1));
+            if (on) items.Add(id);
             return Normalize(ship, string.Join(",", items));
         }
     }

@@ -735,14 +735,19 @@ int main() {
         uint8_t* uMine = slot("mine_laser_mine", 2); uint8_t* uResupply = slot("resupply", 2); uint8_t* uScramble = slot("scramble_sensor", 1);
         uint8_t* xwingTorp = slot("missile_torpedo", 2); uint8_t* tieTorp = slot("missile_torpedo", 2);
         uint8_t* aps = slot("aux_advancedpowersystem", 2); uint8_t* defChaff = slot("chaff_particles", 1);
-        uint8_t* defAdd = list({ defChaff, nullptr });   // the second entry not filled in yet
-        uint8_t* awingAdd = list({ slot("stealth", 2) }); uint8_t* xwingAdd = list({ xwingTorp });
+        // primaries (slot type 0), for the entries with a dot: the X-wing's burst and charge cannons, the Y-wing's, the
+        // A-wing's and the B-wing's weapons of shared names, the Defender's burst cannon, the U-wing's default laser
+        uint8_t* xBurst = slot("burst", 0); uint8_t* xCharge = slot("charge_cannon", 0); uint8_t* yChain = slot("chain_gun", 0);
+        uint8_t* aCharge = slot("charge_cannon", 0); uint8_t* bChain = slot("chain_gun", 0); uint8_t* dBurst = slot("burst", 0);
+        uint8_t* uLaser = slot("factory_standard_prim_weap", 0);
+        uint8_t* defAdd = list({ defChaff, nullptr, dBurst });   // the second entry not filled in yet
+        uint8_t* awingAdd = list({ slot("stealth", 2), aCharge }); uint8_t* xwingAdd = list({ xwingTorp, xBurst, xCharge });
         struct K { const char* name; uint8_t* add; uint8_t* def; } kits[10] = {
             { "Game/Gameplay/Starships/XWingT65/Config/StarshipCustomization_XWingT65", xwingAdd, list({ slot("chaff_particles", 1) }) },
-            { "Game/Gameplay/Starships/YWing/Config/StarshipCustomization_YWing", list({ slot("bomb_standard", 2) }), list({}) },
+            { "Game/Gameplay/Starships/YWing/Config/StarshipCustomization_YWing", list({ slot("bomb_standard", 2), yChain }), list({}) },
             { "Game/Gameplay/Starships/AWing/Config/StarshipCustomization_AWing", awingAdd, list({}) },
-            { "Game/Gameplay/Starships/UWing/Config/StarshipCustomization_UWing", list({ uwingTractor, uRadar, uShield }), list({ uMine, uResupply, uScramble }) },
-            { "Game/Gameplay/Starships/BWing/Config/StarshipCustomization_BWing", list({ slot("aux_bwing_rotation", 2) }), list({}) },
+            { "Game/Gameplay/Starships/UWing/Config/StarshipCustomization_UWing", list({ uwingTractor, uRadar, uShield }), list({ uMine, uResupply, uScramble, uLaser }) },
+            { "Game/Gameplay/Starships/BWing/Config/StarshipCustomization_BWing", list({ slot("aux_bwing_rotation", 2), bChain }), list({}) },
             { "Game/Gameplay/Starships/TieFighter/Config/StarshipCustomization_TieFighter", list({ tieTorp }), list({}) },
             { "Game/Gameplay/Starships/TieBomber/Config/StarshipCustomization_TieBomber", list({ slot("bomb_standard", 2) }), list({}) },
             { "Game/Gameplay/Starships/TieInterceptor/Config/StarshipCustomization_TieInterceptor", list({ slot("stealth", 2) }), list({}) },
@@ -757,20 +762,35 @@ int main() {
         uint8_t* d = *(uint8_t**)(assetOf(9) + 32); uint32_t dn = *(uint32_t*)(d - 4);
         uint8_t* a = *(uint8_t**)(assetOf(2) + 32); uint32_t an = *(uint32_t*)(a - 4);
         auto has = [](uint8_t* arr, uint32_t n, uint8_t* it) { for (uint32_t k = 0; k < n; k++) if (((uint8_t**)arr)[k] == it) return true; return false; };
-        bool defender = d != defAdd && dn == 4 && ((uint8_t**)d)[0] == defChaff && has(d, dn, reaperTractor) && has(d, dn, tieTorp) &&
+        bool defender = d != defAdd && dn == 5 && ((uint8_t**)d)[0] == defChaff && has(d, dn, reaperTractor) && has(d, dn, tieTorp) &&
                         !has(d, dn, uwingTractor) && !has(d, dn, xwingTorp);
-        bool awing = a != awingAdd && an == 2 && has(a, an, aps);
-        bool others = *(uint8_t**)(assetOf(0) + 32) == xwingAdd && *(uint32_t*)(*(uint8_t**)(assetOf(5) + 32) - 4) == 1;
+        bool awing = a != awingAdd && an == 3 && has(a, an, aps);
+        bool others = *(uint32_t*)(*(uint8_t**)(assetOf(5) + 32) - 4) == 1 && *(uint32_t*)(*(uint8_t**)(assetOf(4) + 32) - 4) == 2;
         printf("      (extra items: waited %d, Defender %u items, A-wing %u items)\n", (int)waited, dn, an);
         check(waited && defender && awing && others,
               "extra items: once every kit's list is filled in, the Defender gets the Reaper's tractor beam and the TIE fighter's torpedoes, the A-wing the Defender's power system; nothing else changes");
+        // primaries (the entries with a dot): each comes from the ship its entry names. The Y-wing gets the X-wing's burst
+        // cannon, the B-wing's chain gun beside its own, and the A-wing's charge cannon (the X-wing's is left out: one
+        // weapon of a name from the others, the first by the sorted list's order, though the profile writes the X-wing's
+        // first); not the TIE fighter's burst cannon (the other
+        // faction) or an ion cannon (every ship has one). The X-wing gets the Y-wing's and the B-wing's chain guns, not the
+        // A-wing's charge cannon (it has its own). The TIE bomber gets the Defender's burst cannon.
+        uint8_t* yl = *(uint8_t**)(assetOf(1) + 32); uint32_t yn = *(uint32_t*)(yl - 4);
+        uint8_t* xl = *(uint8_t**)(assetOf(0) + 32); uint32_t xn = *(uint32_t*)(xl - 4);
+        uint8_t* bl = *(uint8_t**)(assetOf(6) + 32); uint32_t bn = *(uint32_t*)(bl - 4);
+        bool primY = yn == 5 && has(yl, yn, xBurst) && has(yl, yn, bChain) && has(yl, yn, aCharge) && has(yl, yn, yChain) && !has(yl, yn, xCharge) && !has(yl, yn, dBurst);
+        bool primX = xl != xwingAdd && xn == 5 && has(xl, xn, yChain) && has(xl, xn, bChain) && !has(xl, xn, aCharge) && has(xl, xn, xCharge);
+        bool primB = bn == 2 && has(bl, bn, dBurst);
+        printf("      (primaries: Y-wing %u items, X-wing %u, TIE bomber %u)\n", yn, xn, bn);
+        check(primY && primX && primB,
+              "extra items: a primary comes from the ship its entry names, to a ship of that faction without its own weapon of the name (the B-wing's to any Rebel ship), one of a name from the others");
         // taken away (StandIn.ini uwing=-mine_laser_mine,-radar_jamming): the default laser mines are replaced in place by
         // the first stock auxiliary still allowed in the unlockable list (the tractor beam, which moves over); the radar
         // jamming leaves; the shield buff stays; the power system is added. The Interceptor's only stock auxiliary stays.
         uint8_t* ud = *(uint8_t**)(assetOf(3) + 40); uint8_t* ua = *(uint8_t**)(assetOf(3) + 32);
         uint32_t udn = *(uint32_t*)(ud - 4), uan = *(uint32_t*)(ua - 4);
-        bool uwingOk = udn == 3 && ((uint8_t**)ud)[0] == uwingTractor && ((uint8_t**)ud)[1] == uResupply && ((uint8_t**)ud)[2] == uScramble &&
-                       uan == 2 && has(ua, uan, uShield) && has(ua, uan, aps) && !has(ua, uan, uRadar) && !has(ua, uan, uwingTractor);
+        bool uwingOk = udn == 4 && ((uint8_t**)ud)[0] == uwingTractor && ((uint8_t**)ud)[1] == uResupply && ((uint8_t**)ud)[2] == uScramble && ((uint8_t**)ud)[3] == uLaser &&
+                       uan == 3 && has(ua, uan, uShield) && has(ua, uan, aps) && has(ua, uan, xBurst) && !has(ua, uan, uRadar) && !has(ua, uan, uwingTractor);
         bool interceptorOk = *(uint32_t*)(*(uint8_t**)(assetOf(7) + 32) - 4) == 1;
         printf("      (taken away: U-wing defaults %u, unlockables %u)\n", udn, uan);
         check(uwingOk && interceptorOk,
@@ -798,8 +818,54 @@ int main() {
         bool r2 = g_resolveSeen == *(uint32_t*)(uResupply + 0x20);
         ent[2] = 0x6ffff; ((resolve_t)0x14170d9e0)((uint64_t)pv, (uint64_t)kitA, (uint64_t)outv);
         bool r3 = g_resolveSeen == 0x6ffff;
-        check(*(uint8_t*)0x14170d9e0 != 0x40 && r1 && r2 && r3 && r4 && r5,
-              "loadout resolver: an item the ship no longer offers resolves as a default the loadout doesn't already hold, from a copy; offered, never-listed and whitelisted ids are left alone");
+        // a primary (slot type 0) the U-wing doesn't offer, the X-wing's charge cannon: its default primary, the laser;
+        // the X-wing's burst cannon, which this profile gives the U-wing, is left as it is
+        ent[0] = 0; ent[1] = 0; ent[2] = *(uint32_t*)(xCharge + 0x20); ((resolve_t)0x14170d9e0)((uint64_t)pv, (uint64_t)kitA, (uint64_t)outv);
+        bool r6 = g_resolveSeen == *(uint32_t*)(uLaser + 0x20) && ent[2] == *(uint32_t*)(xCharge + 0x20);
+        ent[2] = *(uint32_t*)(xBurst + 0x20); ((resolve_t)0x14170d9e0)((uint64_t)pv, (uint64_t)kitA, (uint64_t)outv);
+        r6 = r6 && g_resolveSeen == *(uint32_t*)(xBurst + 0x20);
+        check(*(uint8_t*)0x14170d9e0 != 0x40 && r1 && r2 && r3 && r4 && r5 && r6,
+              "loadout resolver: an item the ship no longer offers resolves as a default the loadout doesn't already hold, from a copy (a primary as the default primary); offered, never-listed and whitelisted ids are left alone");
+        // the barrels (primary_barrels_partition): as a ship's blueprint loads, its primary weapon component's barrel list
+        // grows to what the primaries it was given reach. The X-wing (4 laser barrels and a fifth entry of another type; the
+        // B-wing's chain gun reaches 5) gets its first laser again before that fifth entry; the TIE bomber (2; the
+        // Defender's burst cannon reaches 6) gets its two three times, and its aux component, which names the same two
+        // barrels, is left; the A-wing, given no primary, is left. Barrels itself never changes.
+        auto ints = [](std::initializer_list<int32_t> v) {
+            uint8_t* a = fake_alloc(16 + 4 * v.size() + 8) + 16; *(uint32_t*)(a - 4) = (uint32_t)v.size();
+            int k = 0; for (int32_t x : v) ((int32_t*)a)[k++] = x; return a; };
+        auto wcomp = [](uint8_t* hashes, int32_t barrels, int32_t slotKind) {
+            uint8_t* c = fake_alloc(0x100); *(uint64_t*)(c + 8) = 0x144a079c0; *(uint8_t**)(c + 136) = hashes; *(int32_t*)(c + 184) = barrels; *(int32_t*)(c + 188) = slotKind; return c; };
+        auto shipPart = [](const char* name, std::initializer_list<uint8_t*> comps) {
+            uint8_t* bp = fake_alloc(0x80); *(uint64_t*)(bp + 8) = 0x144ade220; *(const char**)(bp + 0x18) = name;
+            uint8_t** in = (uint8_t**)fake_alloc(8 * (comps.size() + 1)); in[0] = bp; int k = 1; for (uint8_t* c : comps) in[k++] = c;
+            uint8_t* p = fake_alloc(0x40); *(uint8_t***)(p + 0x20) = in; *(uint16_t*)(p + 0x28) = (uint16_t)(comps.size() + 1); return p; };
+        const int32_t L1 = -1985304289, L2 = -1985304290, L3 = -1985304291, L4 = -1985304292, F1 = -870372625;
+        uint8_t* xList = ints({ L1, L2, L3, L4, F1 }); uint8_t* xPrim = wcomp(xList, 4, 0);
+        uint8_t* tbList = ints({ L1, L2 }); uint8_t* tbPrim = wcomp(tbList, 2, 0); uint8_t* tbAuxList = ints({ L1, L2 }); uint8_t* tbAux = wcomp(tbAuxList, 2, 2);
+        uint8_t* aList = ints({ L1, L2 }); uint8_t* aPrim = wcomp(aList, 2, 0);
+        // the U-wing, given the X-wing's burst cannon (reach 4): the case that was flown on the Y-wing; and an AI variant of
+        // the TIE bomber's blueprint, which is not a player ship's and is left
+        uint8_t* uList = ints({ L1, L2 }); uint8_t* uPrim = wcomp(uList, 2, 0);
+        uint8_t* aiList = ints({ L1, L2 }); uint8_t* aiPrim = wcomp(aiList, 2, 0);
+        ((partnew_t)0x140273060)((uint64_t)domain, 0, (uint64_t)shipPart("Game/Gameplay/Starships/UWing/Starship_UWing", { uPrim }), 0);
+        ((partnew_t)0x140273060)((uint64_t)domain, 0, (uint64_t)shipPart("Game/Gameplay/Starships/TieBomber_AI/Starship_TieBomber_AI", { aiPrim }), 0);
+        int32_t* ub = *(int32_t**)(uPrim + 136);
+        bool barU = (uint8_t*)ub != uList && ((uint32_t*)ub)[-1] == 4 && ub[0] == L1 && ub[1] == L2 && ub[2] == L1 && ub[3] == L2 && *(uint8_t**)(aiPrim + 136) == aiList;
+        ((partnew_t)0x140273060)((uint64_t)domain, 0, (uint64_t)shipPart("Game/Gameplay/Starships/XWing/Starship_XWing", { xPrim }), 0);
+        ((partnew_t)0x140273060)((uint64_t)domain, 0, (uint64_t)shipPart("Game/Gameplay/Starships/TieBomber/Starship_TieBomber", { tbAux, tbPrim }), 0);
+        ((partnew_t)0x140273060)((uint64_t)domain, 0, (uint64_t)shipPart("Game/Gameplay/Starships/AWing/Starship_AWing", { aPrim }), 0);
+        int32_t* xb = *(int32_t**)(xPrim + 136); int32_t* tb = *(int32_t**)(tbPrim + 136);
+        // the X-wing's blueprint through a second time: the list it was given is left as it is
+        ((partnew_t)0x140273060)((uint64_t)domain, 0, (uint64_t)shipPart("Game/Gameplay/Starships/XWing/Starship_XWing", { xPrim }), 0);
+        bool barTwice = *(int32_t**)(xPrim + 136) == xb;
+        bool barX = (uint8_t*)xb != xList && ((uint32_t*)xb)[-1] == 6 && xb[0] == L1 && xb[1] == L2 && xb[2] == L3 && xb[3] == L4 && xb[4] == L1 && xb[5] == F1 && *(int32_t*)(xPrim + 184) == 4;
+        bool barT = (uint8_t*)tb != tbList && ((uint32_t*)tb)[-1] == 6 && tb[0] == L1 && tb[1] == L2 && tb[2] == L1 && tb[3] == L2 && tb[4] == L1 && tb[5] == L2 && *(int32_t*)(tbPrim + 184) == 2 &&
+                    *(uint8_t**)(tbAux + 136) == tbAuxList;
+        bool barA = *(uint8_t**)(aPrim + 136) == aList;
+        printf("      (barrels: X-wing %u, TIE bomber %u, A-wing %s)\n", ((uint32_t*)xb)[-1], ((uint32_t*)tb)[-1], barA ? "left" : "changed");
+        check(barX && barT && barA && barU && barTwice,
+              "primaries: a ship's primary lists its laser barrels again, in turn, as far as the primaries it was given reach, ahead of any other entries, once; Barrels, other weapon components, other ships and AI blueprints are left");
     }
     uint8_t* creepSquadForMode = nullptr;   // the creep squadron below, for the bomb-raid mode check after the ticks
     uint8_t* creepList = nullptr; uint8_t* creepCtrlData = nullptr;   // and its shared list and controller, for the per-ship-type check
@@ -1569,7 +1635,7 @@ int main() {
         // multidrift on, pinball off, two overrides written with mixed case, spacing and a duplicate. Expected fingerprint:
         // FNV-1a over the canonical text, keys lowercased and sorted, values %.9g, the duplicate's last value kept.
         // limits (issue #11): blastdamage enters clamped (3000 -> 2500); nosuchfield has no limit and is left out.
-        const char* canon[] = { "pinball=0;multidrift=1;zaviancreep=1;players.capital_hull_damage=40;players.capital_shields=0;items.xwing=chaff_particles;items.ywing=nonexistent_item;items.awing=aux_advancedpowersystem;items.uwing=-mine_laser_mine,-radar_jamming,aux_advancedpowersystem;items.tieinterceptor=-stealth;items.tiedefender=missile_torpedo,tractor_beam;", "creep.rebel_pack1=ywing;creep.rebel_pack3=awing;creep.aggressive=1;creep.radius=1200;creep.capital_damage=50;creep.missiles=1;creep.torpedo_runs=1;creep.torpedo_lock_min=150;creep.wingmen=1;creep.bothandling=1;", "damageovertimesettings_flagship.splitdamagebetweenstarshipsattribute=0;",
+        const char* canon[] = { "pinball=0;multidrift=1;zaviancreep=1;players.capital_hull_damage=40;players.capital_shields=0;items.xwing=bwing.chain_gun,chaff_particles,ywing.chain_gun;items.ywing=awing.charge_cannon,bwing.chain_gun,nonexistent_item,xwing.burst;items.awing=aux_advancedpowersystem;items.uwing=-mine_laser_mine,-radar_jamming,aux_advancedpowersystem,xwing.burst;items.tiebomber=tiedefender.burst;items.tieinterceptor=-stealth;items.tiedefender=missile_torpedo,tractor_beam;", "creep.rebel_pack1=ywing;creep.rebel_pack3=awing;creep.aggressive=1;creep.radius=1200;creep.capital_damage=50;creep.missiles=1;creep.torpedo_runs=1;creep.torpedo_lock_min=150;creep.wingmen=1;creep.bothandling=1;", "damageovertimesettings_flagship.splitdamagebetweenstarshipsattribute=0;",
                                 "damageovertimesettings_medcap.targethealthratiotostopattribute=0.5;",
                                 "explosionconfigls_missile_piercingtorpedo.blastdamage=2500;",
                                 "hullcustom_heavy_xwing.afterburnerchargerate[1]=-0.2;", "hullcustom_heavy_xwing.axisturnratesfactor=-0.9;",
