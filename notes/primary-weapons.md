@@ -71,7 +71,8 @@ Not tried: the same weapon without the longer list.
 - the same faction only (the other's bolts are the wrong colour);
 - only the primaries in Pseudo's list (the table `kExtraPrims`): burst, burst auto and charge cannons, chain guns, SMGs
   and auto cannons, plus all four of the B-wing's, its standard laser among them. Not the ion cannon: every ship has
-  one but the B-wing, and Pseudo's list doesn't give it one (the second reader's point; not yet asked);
+  one but the B-wing, and the B-wing isn't given one. The second reader raised it; Pseudo, 2026-12-05: "No, the
+  B-wing's lasers all incorporate ions automatically; that's what makes then unique.";
 - not to a ship that has its own weapon of that name, except from the B-wing, whose weapons fire laser and ion
   together and are their own kind;
 - one weapon of a name per ship from the others (the first in the list's order), plus the B-wing's.

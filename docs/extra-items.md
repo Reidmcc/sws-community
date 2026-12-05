@@ -31,7 +31,7 @@ Each ship's hangar offers the items its customization data lists. As that data l
 Each row of the grid's first group is one ship's own weapon, such as the X-wing's burst cannon. The rules:
 
 - **The same faction only.** The other faction's bolts would be the wrong colour.
-- **These weapons:** burst, burst auto and charge cannons, chain guns, the SMG and the auto cannon. Not the standard lasers, which every ship has, nor the ion cannon, which every ship but the B-wing has.
+- **These weapons:** burst, burst auto and charge cannons, chain guns, the SMG and the auto cannon. Not the standard lasers, which every ship has, nor the ion cannon, which every ship but the B-wing has. The B-wing isn't given one: its own lasers already fire ion with every shot, which is what makes them its own kind.
 - **Not to a ship with its own weapon of that kind.** A ship with a charge cannon doesn't get another ship's.
 - **The B-wing's weapons go to any Rebel ship,** its standard laser included, even one with a weapon of the same name: they fire laser and ion together, which no other ship's do.
 - **One weapon of a kind from the other ships.** The Y-wing can have the X-wing's charge cannon or the A-wing's, not both. Ticking one unticks the other. In a hand-edited profile that lists both, the one whose ship comes first by name is kept.
