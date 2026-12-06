@@ -158,24 +158,44 @@ else echo "FAIL  ship-scale lock components or lock_log line missing or wrong"; 
 if [ -n "$LOG" ] && grep -q "creep: ywing creep: hull 900 (the profile's), shields 600 (the creep default)" "$LOG" && grep -q "creep: awing creep: hull 125 (the creep default)" "$LOG"; then
     echo "PASS  creep hull and shields: a profile value wins over the creep default, by ship type"
 else echo "FAIL  creep durability lines missing or wrong"; STATUS=1; fi
-# sws_check's EA app licence lines (2026-12-05), from a made-up log in the real line format: this game's licence lines,
-# its SDK connection and what went wrong right after a request are copied; another game's lines, telemetry and presence,
-# the launch request's arguments, a line with an address, unrelated complaints and long values are not
+# sws_check's EA app licence lines (2026-12-05), from a made-up log in the real line format (tools/gen_ealog_fixture.py).
+# No line is copied as written: each is rebuilt from its time, level, function name and the values of a few allowed
+# keys. The words in capitals in the log stand for what must not reach the report; several cases are the second
+# reader's (PR 57): a user folder and arguments in the launch line, a web address in a licence line, another game's
+# warning and an account-naming error inside the twenty seconds, times that don't parse or go backwards, an id inside
+# another word, a list of content ids, user and persona ids and a split-up token in a line of ours.
 if [ -f "$B/sws_check.exe" ]; then
-    EA=$("$B/sws_check.exe" --no-pause --ea-log "$T/eadesktop_sample.log" 2>&1)
+    # the section only, from its first line to the empty line after it (the tool's last line holds the project's address)
+    EA=$("$B/sws_check.exe" --no-pause --ea-log "$T/eadesktop_sample.log" 2>&1 | sed -n "/^EA app's log/,/^\$/p")
     has() { printf '%s\n' "$EA" | grep -qF -- "$1"; }
-    if has "The EA app started the game as offer Origin.OFR.50.0003112: 1 time" \
-       && has "The game asked for its licence as offer Origin.OFR.50.0003112: 1 time" \
-       && has "The game asked for its licence as offer Origin.OFR.50.0004097: 1 time" \
-       && has "through its Epic Games Store helper (EAEgsProxy.exe), last at 2026-01-10T20:00:00.200Z" \
-       && has "connected[true] id[Origin.OFR.50.0003112]" \
-       && has "error[Entitlement not found]" && has "License denied by the server" \
-       && has "ticket[<long value removed>]" \
-       && ! has "much later" && ! has "0009999" && ! has "1999999" && ! has "TELEMETRYUSER" && ! has "PRESENCEUSER" \
-       && ! has "SECRETLAUNCHARGUMENT" && ! has "example.com" && ! has "URLSTATEVALUE" && ! has "setUrl" && ! has "Reconcile" \
-       && ! has "ABCDEFGHIJKLMNOP"; then
-        echo "PASS  sws_check copies only this game's licence lines from an EA app log"
-    else echo "FAIL  sws_check's EA app licence lines: something missing, or something copied that must not be"; printf '%s\n' "$EA" | sed -n '/EA app.s log/,$p'; STATUS=1; fi
+    EAOK=1
+    for want in \
+        "EA app's log: eadesktop_sample.log" \
+        "The EA app started the game as offer Origin.OFR.50.0003112: 1 time" \
+        "The game asked for its licence as offer Origin.OFR.50.0003112: 1 time" \
+        "The game asked for its licence as offer Origin.OFR.50.0004097: 1 time" \
+        "through its Epic Games Store helper (EAEgsProxy.exe), last at 2026-01-10T20:00:00.200Z" \
+        "ClientLauncher::requestLicenseAndLaunch: offer[Origin.OFR.50.0003112] content[16124549]" \
+        "2026-01-10T20:00:20.000Z INFO  ContentHandlers::requestLicense: offer[Origin.OFR.50.0003112] contentId[16124549]" \
+        "handleGameConnectionChange: sdkName[OriginSDK] connected[true] id[Origin.OFR.50.0003112]" \
+        "requestSource[Origin SDK] slug[star-wars-squadrons] contentId[16124549]" \
+        "contentId[16124549] error[Entitlement not found]" \
+        "2026-01-10T21:00:08.000Z ERROR services::LicenseManager::onResponse:  \"License denied by the server\"" \
+        "2026-01-10T21:00:10.000Z ERROR services::entitlement::refresh:  (its text is withheld: it may name an account)" \
+        "2026-01-10T21:00:15.000Z FATAL services::LicenseManager::fail:  \"License subsystem failed with code <number>\"" \
+        "offer[Origin.OFR.50.0003112]  \"License request denied for offer []\"" \
+        "2026-01-10T22:00:00.000Z INFO  services::LicenseManager::requestLicense: slug[star-wars-squadrons] contentId[16124549]" \
+        "The last 15 such lines:"; do
+        has "$want" || { echo "      (sws_check: missing: $want)"; EAOK=0; }
+    done
+    for never in SOMEUSER EPICNAME SHORTPW gameArgs workingDirectory SECRETLAUNCHARGUMENT lic.example URLUSER 0009999 1999999 \
+        TELEMETRYUSER PRESENCEUSER OTHERGAMEERROR KIND3USER 1000123456789 signin.example URLSTATEVALUE setUrl Reconcile 12345678 \
+        MUCHLATER SPACESTAMP BACKWARDS example.com PERSONA77 1000999888777 eyJ SIGPART ABCDEFGHIJ LOOSEID 1888888 1777777 \
+        NOTABSLINE "as offer :" "offer[]  " "http"; do
+        has "$never" && { echo "      (sws_check: copied, and must not be: $never)"; EAOK=0; }
+    done
+    if [ "$EAOK" = 1 ]; then echo "PASS  sws_check rebuilds only this game's licence lines from an EA app log, from allowed values"
+    else echo "FAIL  sws_check's EA app licence lines"; STATUS=1; fi
 else echo "FAIL  build\\sws_check.exe is missing"; STATUS=1; fi
 [ -n "$LOG" ] && echo "log: $LOG"
 exit $STATUS
