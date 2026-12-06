@@ -187,28 +187,60 @@ if [ -f "$B/sws_check.exe" ]; then
         "2026-01-10T22:00:00.000Z INFO  services::LicenseManager::requestLicense: slug[star-wars-squadrons] contentId[16124549]" \
         "The EA app found no entitlement for offer Origin.OFR.50.0004097: 2 times, last at 2026-01-10T23:00:00.060Z" \
         "2026-01-10T23:00:00.060Z INFO  domain::model::content::entitlementHelpers::findByContentId: contentId[Origin.OFR.50.0004097]" \
-        "The mod's launcher would name offer Origin.OFR.50.0003112: the EA app last started the game under it, 2026-01-10T23:30:00.000Z." \
-        "The last 18 such lines:"; do
+        "The mod's launcher would name offer Origin.OFR.50.0003112: from the EA app's log: the EA app last started the game under it, 2026-01-10T23:30:00.000Z." \
+        "2026-01-10T22:00:09.000Z WARN  services::LicenseManager::check: contentId[16124549]  \"License warning for contentId[] content[]\"" \
+        "services::entitlement::cache: offer[Origin.OFR.50.0005555] contentId[16124549]" \
+        "The last 20 such lines:"; do
         has "$want" || { echo "      (sws_check: missing: $want)"; EAOK=0; }
     done
     for never in SOMEUSER EPICNAME SHORTPW gameArgs workingDirectory SECRETLAUNCHARGUMENT lic.example URLUSER 0009999 1999999 \
         TELEMETRYUSER PRESENCEUSER OTHERGAMEERROR KIND3USER 1000123456789 signin.example URLSTATEVALUE setUrl Reconcile 12345678 \
         MUCHLATER SPACESTAMP BACKWARDS example.com PERSONA77 1000999888777 eyJ SIGPART ABCDEFGHIJ LOOSEID 1888888 1777777 \
-        NOTABSLINE "as offer :" "offer[]  " "http" "But the EA app found no entitlement"; do
+        NOTABSLINE "as offer :" "offer[]  " "http" "If the game closes" JANEQPUBLIC "as offer Origin.OFR.50.0005555"; do
         has "$never" && { echo "      (sws_check: copied, and must not be: $never)"; EAOK=0; }
     done
-    # the offer the mod's launcher takes (mod/ea_offer.h, which sws_launch.exe uses too): above, the last line naming an
-    # offer for this game; in the second sample the account changed, and the tool says the launcher would name an offer
-    # the EA app has since found no entitlement for
+    # the second sample: the account changed. The offer the game last got its licence under has been refused since,
+    # so the launcher would pass it over for a known one, and says what to do if that fails too
     EA=$("$B/sws_check.exe" --no-pause --ea-log "$T/eadesktop_sample2.log" 2>&1 | sed -n "/^EA app's log/,/^\$/p")
     for want in \
-        "The mod's launcher would name offer Origin.OFR.50.0004097: the game last got its licence under it, 2026-01-11T10:00:00.000Z." \
-        "But the EA app found no entitlement for that offer after that, at 2026-01-11T10:05:00.060Z." \
+        "The mod's launcher would name offer Origin.OFR.50.0003112: a known offer: the EA app's log shows none that still works for this game (it found no entitlement for Origin.OFR.50.0004097 at 2026-01-11T10:05:00.060Z)." \
+        "If the game closes within seconds of starting: start it once the normal way" \
         "The EA app found no entitlement for offer Origin.OFR.50.0004097: 2 times"; do
         has "$want" || { echo "      (sws_check, second sample: missing: $want)"; EAOK=0; }
     done
     if [ "$EAOK" = 1 ]; then echo "PASS  sws_check rebuilds only this game's licence lines from an EA app log, from allowed values, and names the offer the launcher takes"
     else echo "FAIL  sws_check's EA app licence lines"; STATUS=1; fi
+
+    # The launcher itself (sws_launch.exe --show-ea-offer: the offer it would name and why; it starts nothing and needs
+    # no game). LOCALAPPDATA points at a folder under standin_logs holding a made-up EA app log; launch.ini cases run
+    # from a copy of the launcher in its own folder. The second reader of PR 58 asked for the launcher to be run.
+    EAL="$OUT/ealauncher"; rm -rf "$EAL"; LOGS="Electronic Arts/EA Desktop/Logs"
+    for d in one two none bak; do mkdir -p "$EAL/$d/$LOGS"; done
+    cp "$T/eadesktop_sample.log" "$EAL/one/$LOGS/EADesktop.log"; cp "$T/eadesktop_sample2.log" "$EAL/two/$LOGS/EADesktop.log"
+    cp "$T/eadesktop_sample.log" "$EAL/bak/$LOGS/EADesktop.bak"; printf 'nothing about an offer here\r\n' > "$EAL/bak/$LOGS/EADesktop.log"
+    for d in ini inibad iniold; do mkdir -p "$EAL/$d"; cp "$B/sws_launch.exe" "$EAL/$d/"; done
+    printf '[launch]\r\nea_offer=Origin.OFR.50.0007777\r\n' > "$EAL/ini/launch.ini"
+    printf '[launch]\r\nea_offer=Origin.OFR.50.0007777 ; my copy\r\n' > "$EAL/inibad/launch.ini"
+    printf '[launch]\r\nea_offer=Origin.OFR.50.0004097\r\n' > "$EAL/iniold/launch.ini"
+    win() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+    offer() { LOCALAPPDATA="$(win "$EAL/$1")" "$2" --show-ea-offer ${3:-} < /dev/null 2>&1; }   # log folder, launcher, extra arguments
+    LOK=1
+    expect() { case "$2" in *"$3"*) ;; *) echo "      (launcher, $1: missing: $3)"; echo "$2" | sed 's/^/        got: /'; LOK=0;; esac; }
+    R=$(offer one "$B/sws_launch.exe");  expect "the log's last line of this game" "$R" "content 16124549: offer Origin.OFR.50.0003112 (from the EA app's log: the EA app last started the game under it, 2026-01-10T23:30:00.000Z)."
+    case "$R" in *"If the game closes"*) echo "      (launcher: a note where the log's offer still works)"; LOK=0;; esac
+    R=$(offer one "$B/sws_launch.exe" "--content 1999999"); expect "another content id" "$R" "content 1999999: offer Origin.OFR.50.0009999 (from the EA app's log: the game last got its licence under it, 2026-01-10T23:40:00.000Z)."
+    R=$(offer two "$B/sws_launch.exe");  expect "an offer refused since it last worked" "$R" "offer Origin.OFR.50.0003112 (a known offer: the EA app's log shows none that still works for this game (it found no entitlement for Origin.OFR.50.0004097 at 2026-01-11T10:05:00.060Z))."
+    expect "the note with it" "$R" "If the game closes within seconds of starting: start it once the normal way"
+    R=$(offer none "$B/sws_launch.exe"); expect "no log" "$R" "offer Origin.OFR.50.0004097 (the mod's default: the EA app's log names no offer for this game)."
+    expect "the note with no log" "$R" "If the game closes within seconds of starting"
+    R=$(offer bak "$B/sws_launch.exe");  expect "the rotated log" "$R" "offer Origin.OFR.50.0003112 (from the EA app's log: the EA app last started the game under it, 2026-01-10T23:30:00.000Z)."
+    R=$(offer one "$EAL/ini/sws_launch.exe"); expect "launch.ini's offer" "$R" "offer Origin.OFR.50.0007777 (launch.ini's ea_offer)."
+    R=$(offer one "$EAL/inibad/sws_launch.exe"); expect "a launch.ini value that isn't an offer id" "$R" "offer Origin.OFR.50.0003112 (from the EA app's log"
+    expect "and its note" "$R" "launch.ini's ea_offer isn't an offer id"
+    R=$(offer two "$EAL/iniold/sws_launch.exe"); expect "launch.ini's offer, refused since" "$R" "offer Origin.OFR.50.0004097 (launch.ini's ea_offer)."
+    expect "and its note" "$R" "remove the ea_offer line from launch.ini"
+    if [ "$LOK" = 1 ]; then echo "PASS  the launcher names the offer the EA app's log shows still works; launch.ini's wins; a refused or missing one gets a known offer and a note"
+    else echo "FAIL  the launcher's choice of offer id"; STATUS=1; fi
 else echo "FAIL  build\\sws_check.exe is missing"; STATUS=1; fi
 [ -n "$LOG" ] && echo "log: $LOG"
 exit $STATUS

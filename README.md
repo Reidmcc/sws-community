@@ -58,7 +58,10 @@ seconds in. The launcher gives it the environment the EA app would, and the runn
   itself. Through v0.8.0 the mod named one fixed offer id, and on an Epic-only account the game closed within seconds
   of starting, with no window and no message. The launcher now reads the offer id from the EA app's own log, where the
   EA app writes it each time the game starts. So start the game once the normal way first (from the Epic Games
-  launcher, for a copy bought there). `launch.ini`'s `ea_offer=` under `[launch]` overrides it. Flown 2026-12-06 on
+  launcher, for a copy bought there). An offer the EA app has refused since it last worked is passed over: if the EA
+  app's account changes, the first start through the mod may close within seconds, and the next one takes another
+  offer. If it keeps closing, start the game once the normal way and try again. `launch.ini`'s `ea_offer=` under
+  `[launch]` overrides all of this and stays in force whatever the log shows, so remove it if the game closes. Flown 2026-12-06 on
   one Epic-only account: first with the id set by hand in `launch.ini`, into a match, then with no `launch.ini` and
   the launcher reading the id from the log, into the lobby. `sws_check.exe` reports the offer ids the log shows and which one the
   launcher takes.

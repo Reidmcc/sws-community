@@ -60,6 +60,10 @@ rows = [
     ("2026-01-10T22:00:06.000Z", "INFO", L + "check", "License check LOOSEID a16124549f"),                # the id inside another word
     ("2026-01-10T22:00:07.000Z", "INFO", L + "list", "License check for contentIds [16124549, 1888888, 1777777]"),
     ("2026-01-10T22:00:08.000Z", "INFO", "eax::ContentHandlers::requestLicense", "Requesting license for offer [], contentId [16124549]"),
+    # the second reader's cases from PR 58: a name under a content key in a line of ours (must not be printed), and an
+    # entitlement line of ours that carries an offer key (not a licence request: that offer isn't "asked for")
+    ("2026-01-10T22:00:09.000Z", "WARN", L + "check", "License warning for contentId[16124549] content[JANEQPUBLIC]"),
+    ("2026-01-10T22:00:10.000Z", "INFO", "eax::services::entitlement::cache", "Entitlement cached for offer [Origin.OFR.50.0005555], contentId [16124549]"),
     # the mod starting a copy the account holds under another offer (seen 2026-12-06 with an Epic Games Store copy):
     # the EA app finds no entitlement for the offer the mod's launcher names, and no licence request follows.
     # The third line is another game's.
@@ -73,6 +77,9 @@ rows = [
     # the offer the mod's launcher takes (mod/ea_offer.h)
     ("2026-01-10T23:30:00.000Z", "INFO", "eax::components::launchCheck::ClientLauncher::requestLicenseAndLaunch",
      r'[GAME] Issuing launch: workingDirectory[C:\Games\STAR WARS Squadrons] offer[Origin.OFR.50.0003112] content[16124549] gameArgs []'),
+    # and after it another game asks for its licence: the last offer line in the log, but not this game's
+    ("2026-01-10T23:40:00.000Z", "INFO", "eax::ContentHandlers::requestLicense",
+     "Requesting license for offer [Origin.OFR.50.0009999], contentId [1999999]"),
 ]
 def write(path, rows, tail=b""):
     with open(path, "wb") as f:

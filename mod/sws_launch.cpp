@@ -18,6 +18,7 @@
 //        sws_launch.exe --target <exe> --dll <name> --yes     (test use)
 //        sws_launch.exe [--target <exe>] --show-ea-env          (print the EA app environment it would set; starts nothing)
 //        sws_launch.exe --list-games                            (every copy of the game it finds; starts nothing)
+//        sws_launch.exe --show-ea-offer [--content <id>]        (the offer id it would name for an EA app copy, and why; starts nothing)
 //        sws_launch.exe --target <exe> --yes                    (the settings app: the copy chosen there, after its own confirmation)
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
@@ -161,6 +162,17 @@ static uint32_t rtp_launch_code() {
     return (uint32_t)(v ^ (v << 16) ^ (v >> 16));
 }
 
+// The offer id to name for a content id: launch.ini's ea_offer beside this program, else what the EA app's log shows
+// (ea_offer.h).
+static void ea_offer_for(const wchar_t* content, const wchar_t* ini, EaOfferChoice* choice) {
+    wchar_t wov[64] = L""; GetPrivateProfileStringW(L"launch", L"ea_offer", L"", wov, 64, ini);
+    char ov[64], id[32]; size_t k = 0;
+    for (k = 0; wov[k] && k < 63; k++) ov[k] = wov[k] < 128 ? (char)wov[k] : '?';   // '?' isn't in an offer id: a stray character fails the shape
+    ov[k] = 0;
+    for (k = 0; content[k] && k < 31; k++) id[k] = (char)content[k];
+    id[k] = 0;
+    ea_offer_choose(nullptr, id, ov, choice);
+}
 // The environment the EA app gives the game, set on this process so the game inherits it. The content id is the
 // install's own (__Installer\installerdata.xml). The offer id is the one the account holds the game under, which
 // differs by how the game was got (ea_offer.h has the story: an Epic Games Store purchase is another offer than an EA
@@ -179,20 +191,8 @@ static void set_ea_environment(const wchar_t* target, bool show = false) {
     }
     wchar_t ini[MAX_PATH]; GetModuleFileNameW(nullptr, ini, MAX_PATH);
     wchar_t* sl = wcsrchr(ini, L'\\'); if (sl) wcscpy_s(sl + 1, MAX_PATH - (sl + 1 - ini), L"launch.ini");
-    wchar_t offer[64]; GetPrivateProfileStringW(L"launch", L"ea_offer", L"", offer, 64, ini);
-    wchar_t why[160] = L"launch.ini's ea_offer"; bool fromDefault = false;
-    if (!offer[0]) {
-        char id[32]; size_t k = 0; for (; content[k] && k < 31; k++) id[k] = (char)content[k]; id[k] = 0;
-        EaOfferFound got{};
-        if (ea_offer_from_log(nullptr, id, &got)) {
-            swprintf_s(offer, L"%hs", got.offer);
-            swprintf_s(why, L"from the EA app's log: %ls%hs%hs", got.how == 1 ? L"the EA app last started the game under it" : L"the game last got its licence under it",
-                       got.when[0] ? ", " : "", got.when);
-        } else {
-            swprintf_s(offer, L"%hs", kEaDefaultOffer); fromDefault = true;
-            wcscpy_s(why, L"the mod's default: the EA app's log names no offer for this game");
-        }
-    }
+    EaOfferChoice choice; ea_offer_for(content, ini, &choice);
+    wchar_t offer[64]; swprintf_s(offer, L"%hs", choice.offer);
     wchar_t locale[32] = L"en_US"; DWORD sz = sizeof locale;
     RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\EA Games\\STAR WARS Squadrons", L"Locale", RRF_RT_REG_SZ, nullptr, locale, &sz);
     wchar_t code[16]; swprintf_s(code, L"%u", rtp_launch_code());
@@ -204,11 +204,8 @@ static void set_ea_environment(const wchar_t* target, bool show = false) {
         {L"EALaunchEnv", L"production"}, {L"EALaunchOfflineMode", L"false"}, {L"EAOnErrorExitRetCode", L"1"},
     };
     for (auto& v : vars) SetEnvironmentVariableW(v[0], v[1]);
-    wprintf(L"EA app copy: content %ls, offer %ls (%ls), today's launch code %ls.\n", content, offer, why, code);
-    if (fromDefault)
-        wprintf(L"If the game closes within seconds of starting: start it once the normal way (from the EA app, or from the\n"
-                L"Epic Games launcher if you bought it there), quit, and run this again. The mod reads from the EA app's log\n"
-                L"which offer your account holds the game under.\n");
+    char why[400], note[900]; ea_offer_why(&choice, why, sizeof why); ea_offer_note(&choice, note, sizeof note);
+    wprintf(L"EA app copy: content %ls, offer %ls (%hs), today's launch code %ls.\n%hs", content, offer, why, code, note);
     if (show) for (auto& v : vars) wprintf(L"  %ls=%ls\n", v[0], v[1]);
 }
 
@@ -238,15 +235,25 @@ static int run(int argc, wchar_t** argv) {
     static wchar_t found[MAX_PATH] = L"";
     const wchar_t* target = nullptr;
     const wchar_t* dllName = L"sws_server.dll";
-    bool yes = false, showEnv = false;
+    bool yes = false, showEnv = false, showOffer = false; const wchar_t* contentArg = L"16124549";
     for (int i = 1; i < argc; i++) {
         if (!wcscmp(argv[i], L"--target") && i + 1 < argc) target = argv[++i];
         else if (!wcscmp(argv[i], L"--dll") && i + 1 < argc) dllName = argv[++i];
         else if (!wcscmp(argv[i], L"--yes")) yes = true;
         else if (!wcscmp(argv[i], L"--show-ea-env")) showEnv = true;
+        else if (!wcscmp(argv[i], L"--show-ea-offer")) showOffer = true;
+        else if (!wcscmp(argv[i], L"--content") && i + 1 < argc) contentArg = argv[++i];
         else if (!wcscmp(argv[i], L"--list-games")) { list_games(); return 0; }
     }
 
+    if (showOffer) {   // which offer id an EA app copy with this content id would be started under, and why
+        wchar_t ini[MAX_PATH]; GetModuleFileNameW(nullptr, ini, MAX_PATH);
+        wchar_t* sl = wcsrchr(ini, L'\\'); if (sl) wcscpy_s(sl + 1, MAX_PATH - (sl + 1 - ini), L"launch.ini");
+        EaOfferChoice choice; ea_offer_for(contentArg, ini, &choice);
+        char why[400], note[900]; ea_offer_why(&choice, why, sizeof why); ea_offer_note(&choice, note, sizeof note);
+        wprintf(L"EA app copy, content %ls: offer %hs (%hs).\n%hs", contentArg, choice.offer, why, note);
+        return 0;
+    }
     wchar_t dll[MAX_PATH];
     GetModuleFileNameW(nullptr, dll, MAX_PATH);
     wchar_t* slash = wcsrchr(dll, L'\\');

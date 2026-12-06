@@ -119,5 +119,11 @@ The logs folder beside this file has a server_<date>_<time>.status.txt for each 
 game's connection did (addresses, packet counts, timings), nothing else from your PC. Attach the newest one to an issue
 on the project page, with what you saw on screen.
 
+EA app copy (a copy bought in the Epic Games Store too): if the settings app says "The game is running." and no game
+appears, the EA app most likely doesn't hold the game under the licence id the mod named. Try Launch once more: the mod
+passes over an id the EA app has just refused. If it still closes, start the game once the normal way (from the EA app,
+or from the Epic Games launcher if you bought it there), quit, and launch through the mod again. If launch.ini has an
+ea_offer line, remove it. sws_check.exe's report says which id the mod takes and what the EA app answered.
+
 
 License: CC BY-NC-SA 4.0 (non-commercial). Not affiliated with or endorsed by Electronic Arts, Motive Studio or Lucasfilm.
