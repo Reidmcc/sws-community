@@ -1378,23 +1378,28 @@ namespace SwsSettings
             var t = new System.Threading.Thread(() =>
             {
                 try { using (var p = Process.GetProcessById(pid)) p.WaitForExit(); } catch { }   // gone already: clear now
+                try { BeginInvoke((Action)(() => { if (mine == launchGeneration) launchStatus.Text = ""; })); } catch { return; }   // the app may have closed
+                if (eaOffer == null || (DateTime.UtcNow - startedUtc).TotalSeconds >= EaRefusal.WithinSeconds) return;
+                // The EA app writes its log a second or two after the event. Flown 2026-12-06: the refusal was stamped
+                // 19:29:20.2 and the log file changed at 19:29:22.3; asked once, half a second after the game had gone, the
+                // launcher saw only an older refusal and no popup came. So ask until this start's refusal shows, for ten
+                // seconds (EaRefusal.Message is null for a refusal from before the start).
                 string refusal = null;
-                try
+                for (int i = 0; i < 10 && refusal == null; i++)
                 {
-                    if (eaOffer != null && (DateTime.UtcNow - startedUtc).TotalSeconds < EaRefusal.WithinSeconds)
+                    System.Threading.Thread.Sleep(i == 0 ? 500 : 1000);
+                    try
                     {
-                        System.Threading.Thread.Sleep(500);   // the EA app's log lines for this start are a moment behind
                         int code; string report = RunLauncher(Path.Combine(dir, "sws_launch.exe"), "--show-ea-offer --content " + eaContent, out code);
                         refusal = EaRefusal.Message(eaOffer, report, startedUtc);
                     }
+                    catch { }
                 }
-                catch { }
+                if (refusal == null) return;
                 try
                 {
                     BeginInvoke((Action)(() =>
                     {
-                        if (mine == launchGeneration) launchStatus.Text = "";
-                        if (refusal == null) return;
                         if (mine == launchGeneration) { launchStatus.ForeColor = Theme.Warn; launchStatus.Text = "The game closed right after starting."; }
                         lastRefusal = refusal;
                         if (!quietPopups) Theme.Ask(this, EaRefusal.Title, refusal, null, false, "OK", EaRefusal.Height);
@@ -1418,8 +1423,11 @@ namespace SwsSettings
                 r.AppendLine("after launch: '" + launchStatus.Text + "'");
                 var sw = Stopwatch.StartNew();
                 while (sw.ElapsedMilliseconds < 20000 && !(g.HasExited && launchStatus.Text != "The game is running.")) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
-                for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
-                r.AppendLine("after the game closed: '" + launchStatus.Text + "'");
+                r.AppendLine("as the game closed: '" + launchStatus.Text + "'");
+                // the app keeps asking the launcher for ten seconds, since the EA app writes its log late
+                sw.Restart();
+                while (sw.ElapsedMilliseconds < 14000 && lastRefusal == null) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
+                r.AppendLine("after " + (sw.ElapsedMilliseconds / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s: '" + launchStatus.Text + "'");
                 r.AppendLine(lastRefusal == null ? "(no popup)" : "popup: " + lastRefusal);
             }
             return r.ToString();
