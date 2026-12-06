@@ -102,6 +102,29 @@ fits Pseudo's "damage with the X-wing felt faster". Not shown: an extra set of d
 unexplained: ten hits of exactly 60.0 on material 3 during the X-wing's 9.5 s, off the step rhythm; hits of 30 and 60
 from other attackers run through the minute between the two ships, and the hit log doesn't name the attacker.
 
+## Read 2026-12-06 (2a337ac, the EA app's copy, hosting, to the lobby; nothing fired)
+
+A launch made to test something else (the EA offer id), with a profile that gives the X-wing the B-wing's three
+primaries and the B-wing the X-wing's three. Log `server_20261206_133905`, build stamp `Dec  5 2026 13:12:06`. One
+line, the first of its kind in any log:
+
+    primaries: starship_xwing's primary lists 5 barrels now, its 4 in turn, for the primaries it was given (weapon
+    components, slot/equipment: barrels of list: slot 0/0: 4 of 5; slot 2/1: 0 of 3; slot 1/0: 0 of 9; slot 2/0: 0 of 3)
+
+What it shows:
+
+- **The tree walk finds the weapon components in the game**, on the EA app's build: four on the X-wing. So 2a337ac's
+  fix for "no barrel list has ever been lengthened" works where it has to.
+- **`WeaponSlot` at +188, read in a running game for the first time:** 0 the primary, 1 the countermeasures, 2 the
+  two auxiliaries (`EquipmentSlot` 1 and 0), as the game data's enum order said. The part in brackets is each
+  component as found, before the change: the primary had `Barrels` 4 over a list of 5 (`[L1 L2 L3 L4 F1]`), and the
+  other three list no laser barrels (`Barrels` 0), which fits the beams drawing from nowhere on the X-wing in October.
+- **A lengthened list has now been live in a game** without a crash at load: the X-wing's primary reaches 5 for the
+  B-wing's weapons, so by the code its list is `[L1 L2 L3 L4 L1 F1]`. The log line gives the reach, not the new list.
+
+The B-wing got no such line: the X-wing's weapons reach 4 and it has five barrels of its own. No Y-wing chain gun was
+in that profile, so that fix is still unseen. Nothing was fired, so every firing question below stands.
+
 ## What is built
 
 `[extra_items]` entries with a dot, `<source ship>.<item>`. The rules are Pseudo's (2026-12-02):
@@ -124,8 +147,9 @@ default primaries), and `make_release.bat` now refuses a list without them.
 
 ## Not known
 
-- A lengthened barrel list in flight: none has flown (see "Flown 2026-12-05"). With one, the Y-wing should fire the
-  X-wing's burst cannon as four bolts, two from each cannon. To check: damage per trigger pull with `hit_log`.
+- A lengthened barrel list FIRING: one has loaded (see "Read 2026-12-06") and none has fired. With one, the Y-wing
+  should fire the X-wing's burst cannon as four bolts, two from each cannon. To check: damage per trigger pull with
+  `hit_log`.
 - What the game does with a pattern index past the list (the prototype flight had that and nothing crashed).
 - Two items of one family in a kit, for the cases not flown yet: the Y-wing with its own chain gun and the B-wing's.
 - The X-wing given a B-wing weapon, once the list is lengthened: four lasers, the first again, then its front barrel,
@@ -135,8 +159,7 @@ default primaries), and `make_release.bat` now refuses a list without them.
 - Weapons with no pattern (chain guns, SMGs, auto cannons, standard lasers) on a ship with more or fewer cannons than
   their own: that they fire the ship's barrels one at a time, so the cannon count doesn't change their damage, is read
   from the data and not measured.
-- `WeaponSlot` at +188 has not been read in a running game (0 is primary by the game data's enum table). The log
-  line of `primary_barrels_partition` lists every weapon component's slot and equipment values; on 12-05 it listed
-  none, because no component was found.
+- `WeaponSlot` at +188 has been read on one ship, the X-wing (see "Read 2026-12-06": 0, 1, 2 as the enum table
+  says). Not read on a TIE, whose weapons hang under the targeting computer.
 - Whether the Y-wing's and TIE bomber's chain guns work on another ship, and what their slot configs' Config held.
 - The hangar's names for the weapons. The grid's are the app's own.
