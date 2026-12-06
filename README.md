@@ -59,8 +59,8 @@ seconds in. The launcher gives it the environment the EA app would, and the runn
   of starting, with no window and no message. The launcher now reads the offer id from the EA app's own log, where the
   EA app writes it each time the game starts. So start the game once the normal way first (from the Epic Games
   launcher, for a copy bought there). `launch.ini`'s `ea_offer=` under `[launch]` overrides it. Flown 2026-12-06 on
-  one Epic-only account with the id set by hand in `launch.ini`, into a match; the reading from the log picks the same
-  id on that PC and hasn't been flown itself. `sws_check.exe` reports the offer ids the log shows and which one the
+  one Epic-only account: first with the id set by hand in `launch.ini`, into a match, then with no `launch.ini` and
+  the launcher reading the id from the log, into the lobby. `sws_check.exe` reports the offer ids the log shows and which one the
   launcher takes.
 - **The EA app's copy is supported** (since v0.5.0): tested then in a custom match vs AI, with the mod's unlocks,
   loadouts and creep settings working. What has been added since is built for it too, but has mostly been flown on
