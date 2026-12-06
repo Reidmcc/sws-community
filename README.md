@@ -60,8 +60,10 @@ seconds in. The launcher gives it the environment the EA app would, and the runn
   EA app writes it each time the game starts. So start the game once the normal way first (from the Epic Games
   launcher, for a copy bought there). An offer the EA app has refused since it last worked is passed over: if the EA
   app's account changes, the first start through the mod may close within seconds, and the next one takes another
-  offer. The settings app shows a window when that happens, saying why the game closed and what to do next (the game
-  itself shows nothing). If it keeps closing, start the game once the normal way and try again. `launch.ini`'s `ea_offer=` under
+  offer. The settings app says "The game closed. Checking why..." and a few seconds later shows a window saying why
+  the game closed and what to do next (the game itself shows nothing). Wait for that window before pressing Launch
+  again: the EA app writes its refusal to its log a couple of seconds late, and a start before then names the same
+  offer. If it keeps closing, start the game once the normal way and try again. `launch.ini`'s `ea_offer=` under
   `[launch]` overrides all of this and stays in force whatever the log shows, so remove it if the game closes. Flown 2026-12-06 on
   one Epic-only account: first with the id set by hand in `launch.ini`, into a match, then with no `launch.ini` and
   the launcher reading the id from the log, into the lobby. `sws_check.exe` reports the offer ids the log shows and which one the
