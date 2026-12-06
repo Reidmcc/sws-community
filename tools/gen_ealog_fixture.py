@@ -69,10 +69,31 @@ rows = [
      "Could not find entitlement for contentId [Origin.OFR.50.0004097]"),
     ("2026-01-10T23:00:00.120Z", "INFO", "eax::domain::model::content::entitlementHelpers::findByContentId",
      "Could not find entitlement for contentId [Origin.OFR.50.0009999]"),
+    # then the player starts the game the normal way again: the last line that names an offer for this game, and so
+    # the offer the mod's launcher takes (mod/ea_offer.h)
+    ("2026-01-10T23:30:00.000Z", "INFO", "eax::components::launchCheck::ClientLauncher::requestLicenseAndLaunch",
+     r'[GAME] Issuing launch: workingDirectory[C:\Games\STAR WARS Squadrons] offer[Origin.OFR.50.0003112] content[16124549] gameArgs []'),
 ]
-with open(sys.argv[1], "wb") as f:
-    f.write(b"\r\n")
-    for n, (ts, level, func, msg) in enumerate(rows, 1):
-        f.write(("%6d\t[%s]\tPID:  1234\tTID:  5678\t%-8s\t(%s)\t%s\r\n" % (n, ts, level, func, msg)).encode("utf-8"))
-    f.write(b"a line with no tabs at all, license 16124549 NOTABSLINE " + b"x" * 5000 + b"\r\n")
-print(len(rows) + 1, "lines written")
+def write(path, rows, tail=b""):
+    with open(path, "wb") as f:
+        f.write(b"\r\n")
+        for n, (ts, level, func, msg) in enumerate(rows, 1):
+            f.write(("%6d\t[%s]\tPID:  1234\tTID:  5678\t%-8s\t(%s)\t%s\r\n" % (n, ts, level, func, msg)).encode("utf-8"))
+        f.write(tail)
+    print(path, len(rows) + (1 if tail else 0), "lines written")
+write(sys.argv[1], rows, b"a line with no tabs at all, license 16124549 NOTABSLINE " + b"x" * 5000 + b"\r\n")
+
+# A second, short log beside the first (..._sample2.log): the account changed. The game last got its licence as one
+# offer, and since then the EA app has found no entitlement for it. The launcher would still name it, and sws_check
+# says so and what to do.
+rows2 = [
+    ("2026-01-11T10:00:00.000Z", "INFO", "eax::ContentHandlers::requestLicense",
+     "Requesting license for offer [Origin.OFR.50.0004097], contentId [16124549]"),
+    ("2026-01-11T10:00:07.000Z", "INFO", "eax::components::gameLocalServices::GlsComponent::Impl::handleGameConnectionChange",
+     "[GLS] Game SDK connection changed: sdkName:[OriginSDK] connected[true] id[Origin.OFR.50.0004097]"),
+    ("2026-01-11T10:05:00.000Z", "INFO", "eax::domain::model::content::entitlementHelpers::findByContentId",
+     "Could not find entitlement for contentId [Origin.OFR.50.0004097]"),
+    ("2026-01-11T10:05:00.060Z", "INFO", "eax::domain::model::content::entitlementHelpers::findByContentId",
+     "Could not find entitlement for contentId [Origin.OFR.50.0004097]"),
+]
+write(sys.argv[1].replace("_sample.log", "_sample2.log"), rows2)

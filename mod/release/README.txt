@@ -9,8 +9,10 @@ This is early and experimental. Two-player Fleet Battles and co-op vs AI have be
 
 Before you start (please read)
 ------------------------------
-- You need your own copy of the game, from Steam or the EA app. Bought it from the Epic Games Store? Epic hands the
-  install to the EA app, so what you have is the EA app's copy. If the launcher says it doesn't know your copy, run
+- You need your own copy of the game, from Steam or the EA app. Bought it from the Epic Games Store? The EA app
+  installs it, and here it counts as the EA app's copy. Start it once the normal way (from the Epic Games launcher)
+  before using the mod: your account holds it under its own licence id, which the mod reads from the EA app's log.
+  If the game closes a few seconds after the mod starts it, or the launcher says it doesn't know your copy, run
   sws_check.exe and attach its report to a new issue on the project page. It changes nothing: it reads the game's exe,
   and for the EA app's copy the EA app's log, from which it takes only this game's licence ids, times and error texts.
   Read the report before you post it.

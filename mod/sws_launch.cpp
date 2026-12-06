@@ -28,6 +28,7 @@
 #include <string.h>
 #include <wchar.h>
 #include "game_build.h"
+#include "ea_offer.h"
 
 static const wchar_t* kGame = L"E:\\SteamLibrary\\steamapps\\common\\STAR WARS Squadrons\\starwarssquadrons.exe";
 
@@ -161,8 +162,10 @@ static uint32_t rtp_launch_code() {
 }
 
 // The environment the EA app gives the game, set on this process so the game inherits it. The content id is the
-// install's own (__Installer\installerdata.xml), the offer id Squadrons' base game; launch.ini [launch] ea_offer=
-// overrides the offer if an edition ever needs another.
+// install's own (__Installer\installerdata.xml). The offer id is the one the account holds the game under, which
+// differs by how the game was got (ea_offer.h has the story: an Epic Games Store purchase is another offer than an EA
+// Play subscription, and the wrong one makes the game exit within seconds). In order: launch.ini [launch] ea_offer=,
+// then the offer the EA app's own log last names for this game, then the default.
 static void set_ea_environment(const wchar_t* target, bool show = false) {
     wchar_t content[32] = L"16124549";
     wchar_t xml[MAX_PATH]; wcscpy_s(xml, target); wchar_t* s = wcsrchr(xml, L'\\');
@@ -176,7 +179,20 @@ static void set_ea_environment(const wchar_t* target, bool show = false) {
     }
     wchar_t ini[MAX_PATH]; GetModuleFileNameW(nullptr, ini, MAX_PATH);
     wchar_t* sl = wcsrchr(ini, L'\\'); if (sl) wcscpy_s(sl + 1, MAX_PATH - (sl + 1 - ini), L"launch.ini");
-    wchar_t offer[64]; GetPrivateProfileStringW(L"launch", L"ea_offer", L"Origin.OFR.50.0004097", offer, 64, ini);
+    wchar_t offer[64]; GetPrivateProfileStringW(L"launch", L"ea_offer", L"", offer, 64, ini);
+    wchar_t why[160] = L"launch.ini's ea_offer"; bool fromDefault = false;
+    if (!offer[0]) {
+        char id[32]; size_t k = 0; for (; content[k] && k < 31; k++) id[k] = (char)content[k]; id[k] = 0;
+        EaOfferFound got{};
+        if (ea_offer_from_log(nullptr, id, &got)) {
+            swprintf_s(offer, L"%hs", got.offer);
+            swprintf_s(why, L"from the EA app's log: %ls%hs%hs", got.how == 1 ? L"the EA app last started the game under it" : L"the game last got its licence under it",
+                       got.when[0] ? ", " : "", got.when);
+        } else {
+            swprintf_s(offer, L"%hs", kEaDefaultOffer); fromDefault = true;
+            wcscpy_s(why, L"the mod's default: the EA app's log names no offer for this game");
+        }
+    }
     wchar_t locale[32] = L"en_US"; DWORD sz = sizeof locale;
     RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\EA Games\\STAR WARS Squadrons", L"Locale", RRF_RT_REG_SZ, nullptr, locale, &sz);
     wchar_t code[16]; swprintf_s(code, L"%u", rtp_launch_code());
@@ -188,7 +204,11 @@ static void set_ea_environment(const wchar_t* target, bool show = false) {
         {L"EALaunchEnv", L"production"}, {L"EALaunchOfflineMode", L"false"}, {L"EAOnErrorExitRetCode", L"1"},
     };
     for (auto& v : vars) SetEnvironmentVariableW(v[0], v[1]);
-    wprintf(L"EA app copy: content %ls, offer %ls, today's launch code %ls.\n", content, offer, code);
+    wprintf(L"EA app copy: content %ls, offer %ls (%ls), today's launch code %ls.\n", content, offer, why, code);
+    if (fromDefault)
+        wprintf(L"If the game closes within seconds of starting: start it once the normal way (from the EA app, or from the\n"
+                L"Epic Games launcher if you bought it there), quit, and run this again. The mod reads from the EA app's log\n"
+                L"which offer your account holds the game under.\n");
     if (show) for (auto& v : vars) wprintf(L"  %ls=%ls\n", v[0], v[1]);
 }
 

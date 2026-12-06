@@ -28,6 +28,7 @@
 #include <string.h>
 #include "check_sites.h"
 #include "game_build.h"
+#include "ea_offer.h"
 #pragma comment(lib, "bcrypt.lib")
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "version.lib")
@@ -315,7 +316,7 @@ static int check(const std::wstring& path, const std::wstring& source) {
 // licence or an entitlement; 2, the SDK connection lines for those offer ids; 3, warnings and errors about a licence in the twenty
 // seconds after a line of kind 1, unless they name another game. Telemetry and presence lines never.
 // Lines are tab-separated in the log: number, [time, UTC], PID, TID, level, (function), message.
-static const char* kDefaultOffer = "Origin.OFR.50.0004097";   // what sws_launch.exe names unless launch.ini's ea_offer says otherwise
+static const char* kDefaultOffer = kEaDefaultOffer;   // what sws_launch.exe names when the log says nothing (ea_offer.h)
 static const long long kAfterMs = 20000;   // on the development PC a request and its SDK connection are about 7 s apart
 struct EaLine { long long ms = 0; std::string ts, level, func, msg; int keep = 0; };
 struct KV { std::string key, val; };
@@ -526,7 +527,25 @@ static void ea_licence_lines(const std::vector<Candidate>& found, const std::wst
     for (auto& o : offers) if (o.asked) out("The game asked for its licence as offer %s: %d time%s, last at %s\n", o.id.c_str(), o.asked, o.asked == 1 ? "" : "s", o.lastAsked.c_str());
     for (auto& o : offers) if (o.none) out("The EA app found no entitlement for offer %s: %d time%s, last at %s\n", o.id.c_str(), o.none, o.none == 1 ? "" : "s", o.lastNone.c_str());
     if (!epicProxy.empty()) out("The EA app started the game through its Epic Games Store helper (EAEgsProxy.exe), last at %s: a copy bought in the Epic Games Store.\n", epicProxy.c_str());
-    out("The mod's launcher names offer %s unless launch.ini's ea_offer says otherwise.\n", kDefaultOffer);
+    {   // the offer the mod's launcher names, by the same reading of this log (ea_offer.h): launch.ini's ea_offer beside
+        // it, else the last line that names an offer for this game, else its default. For a log someone sent, their
+        // launch.ini isn't known.
+        EaOfferFound best{}; bool any = false;
+        for (auto& id : ids) { EaOfferFound g{}; if (ea_offer_from_log(path.c_str(), id.c_str(), &g) && (!any || strcmp(g.when, best.when) > 0)) { best = g; any = true; } }
+        wchar_t ov[64] = L"";
+        if (given.empty()) {
+            wchar_t ini[MAX_PATH]; GetModuleFileNameW(nullptr, ini, MAX_PATH); wchar_t* sl = wcsrchr(ini, L'\\');
+            if (sl) { wcscpy_s(sl + 1, MAX_PATH - (sl + 1 - ini), L"launch.ini"); GetPrivateProfileStringW(L"launch", L"ea_offer", L"", ov, 64, ini); }
+        }
+        const char* names = given.empty() ? "names" : "would name";
+        std::string chosen;
+        if (ov[0]) { chosen = narrow(ov); if (!made_of(chosen, ".:_-", 40)) chosen = "?"; out("The mod's launcher names offer %s: launch.ini beside it says so (ea_offer).\n", chosen.c_str()); }
+        else if (any) { chosen = best.offer; out("The mod's launcher %s offer %s: %s%s%s.\n", names, best.offer, best.how == 1 ? "the EA app last started the game under it" : "the game last got its licence under it", best.when[0] ? ", " : "", best.when); }
+        else { chosen = kDefaultOffer; out("The mod's launcher %s its default, offer %s: this log names no offer for the game.\n", names, kDefaultOffer); }
+        for (auto& o : offers) if (o.id == chosen && o.none && (!any || ov[0] || o.lastNone > best.when))
+            out("  But the EA app found no entitlement for that offer after that, at %s. Start the game once the normal way (the EA app,\n"
+                "  or the Epic Games launcher for a copy bought there) and quit; the mod's launcher reads the offer from this log.\n", o.lastNone.c_str());
+    }
     size_t from = kept.size() > 40 ? kept.size() - 40 : 0;
     out("The last %zu such line%s:\n", kept.size() - from, kept.size() - from == 1 ? "" : "s");
     for (size_t i = from; i < kept.size(); i++) {

@@ -53,8 +53,15 @@ seconds in. The launcher gives it the environment the EA app would, and the runn
 ## Before you use it
 
 - **You need your own copy of the game,** from Steam or the EA app. This repository contains no game files or game
-  data. A copy bought from the Epic Games Store is the EA app's copy: Epic hands the install to the EA app, which
-  installs its own (seen with one purchase, December 2026).
+  data. A copy bought from the Epic Games Store is installed by the EA app, as the same files (seen with one purchase,
+  December 2026), but the account holds it under another licence, an "offer id", than a copy got from the EA app
+  itself. Through v0.8.0 the mod named one fixed offer id, and on an Epic-only account the game closed within seconds
+  of starting, with no window and no message. The launcher now reads the offer id from the EA app's own log, where the
+  EA app writes it each time the game starts. So start the game once the normal way first (from the Epic Games
+  launcher, for a copy bought there). `launch.ini`'s `ea_offer=` under `[launch]` overrides it. Flown 2026-12-06 on
+  one Epic-only account with the id set by hand in `launch.ini`, into a match; the reading from the log picks the same
+  id on that PC and hasn't been flown itself. `sws_check.exe` reports the offer ids the log shows and which one the
+  launcher takes.
 - **The EA app's copy is supported** (since v0.5.0): tested then in a custom match vs AI, with the mod's unlocks,
   loadouts and creep settings working. What has been added since is built for it too, but has mostly been flown on
   Steam's copy only. It needs the EA app running and signed in.

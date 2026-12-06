@@ -171,7 +171,7 @@ if [ -f "$B/sws_check.exe" ]; then
     EAOK=1
     for want in \
         "EA app's log: eadesktop_sample.log" \
-        "The EA app started the game as offer Origin.OFR.50.0003112: 1 time" \
+        "The EA app started the game as offer Origin.OFR.50.0003112: 2 times, last at 2026-01-10T23:30:00.000Z" \
         "The game asked for its licence as offer Origin.OFR.50.0003112: 1 time" \
         "The game asked for its licence as offer Origin.OFR.50.0004097: 1 time" \
         "through its Epic Games Store helper (EAEgsProxy.exe), last at 2026-01-10T20:00:00.200Z" \
@@ -187,16 +187,27 @@ if [ -f "$B/sws_check.exe" ]; then
         "2026-01-10T22:00:00.000Z INFO  services::LicenseManager::requestLicense: slug[star-wars-squadrons] contentId[16124549]" \
         "The EA app found no entitlement for offer Origin.OFR.50.0004097: 2 times, last at 2026-01-10T23:00:00.060Z" \
         "2026-01-10T23:00:00.060Z INFO  domain::model::content::entitlementHelpers::findByContentId: contentId[Origin.OFR.50.0004097]" \
-        "The last 17 such lines:"; do
+        "The mod's launcher would name offer Origin.OFR.50.0003112: the EA app last started the game under it, 2026-01-10T23:30:00.000Z." \
+        "The last 18 such lines:"; do
         has "$want" || { echo "      (sws_check: missing: $want)"; EAOK=0; }
     done
     for never in SOMEUSER EPICNAME SHORTPW gameArgs workingDirectory SECRETLAUNCHARGUMENT lic.example URLUSER 0009999 1999999 \
         TELEMETRYUSER PRESENCEUSER OTHERGAMEERROR KIND3USER 1000123456789 signin.example URLSTATEVALUE setUrl Reconcile 12345678 \
         MUCHLATER SPACESTAMP BACKWARDS example.com PERSONA77 1000999888777 eyJ SIGPART ABCDEFGHIJ LOOSEID 1888888 1777777 \
-        NOTABSLINE "as offer :" "offer[]  " "http"; do
+        NOTABSLINE "as offer :" "offer[]  " "http" "But the EA app found no entitlement"; do
         has "$never" && { echo "      (sws_check: copied, and must not be: $never)"; EAOK=0; }
     done
-    if [ "$EAOK" = 1 ]; then echo "PASS  sws_check rebuilds only this game's licence lines from an EA app log, from allowed values"
+    # the offer the mod's launcher takes (mod/ea_offer.h, which sws_launch.exe uses too): above, the last line naming an
+    # offer for this game; in the second sample the account changed, and the tool says the launcher would name an offer
+    # the EA app has since found no entitlement for
+    EA=$("$B/sws_check.exe" --no-pause --ea-log "$T/eadesktop_sample2.log" 2>&1 | sed -n "/^EA app's log/,/^\$/p")
+    for want in \
+        "The mod's launcher would name offer Origin.OFR.50.0004097: the game last got its licence under it, 2026-01-11T10:00:00.000Z." \
+        "But the EA app found no entitlement for that offer after that, at 2026-01-11T10:05:00.060Z." \
+        "The EA app found no entitlement for offer Origin.OFR.50.0004097: 2 times"; do
+        has "$want" || { echo "      (sws_check, second sample: missing: $want)"; EAOK=0; }
+    done
+    if [ "$EAOK" = 1 ]; then echo "PASS  sws_check rebuilds only this game's licence lines from an EA app log, from allowed values, and names the offer the launcher takes"
     else echo "FAIL  sws_check's EA app licence lines"; STATUS=1; fi
 else echo "FAIL  build\\sws_check.exe is missing"; STATUS=1; fi
 [ -n "$LOG" ] && echo "log: $LOG"
