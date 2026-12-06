@@ -1,0 +1,5 @@
+
+     1	[2026-01-11T10:00:00.000Z]	PID:  1234	TID:  5678	INFO    	(eax::ContentHandlers::requestLicense)	Requesting license for offer [Origin.OFR.50.0004097], contentId [16124549]
+     2	[2026-01-11T10:00:07.000Z]	PID:  1234	TID:  5678	INFO    	(eax::components::gameLocalServices::GlsComponent::Impl::handleGameConnectionChange)	[GLS] Game SDK connection changed: sdkName:[OriginSDK] connected[true] id[Origin.OFR.50.0004097]
+     3	[2026-01-11T10:05:00.000Z]	PID:  1234	TID:  5678	INFO    	(eax::domain::model::content::entitlementHelpers::findByContentId)	Could not find entitlement for contentId [Origin.OFR.50.0004097]
+     4	[2026-01-11T10:05:00.060Z]	PID:  1234	TID:  5678	INFO    	(eax::domain::model::content::entitlementHelpers::findByContentId)	Could not find entitlement for contentId [Origin.OFR.50.0004097]

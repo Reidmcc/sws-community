@@ -28,6 +28,7 @@
 #include <string.h>
 #include "check_sites.h"
 #include "game_build.h"
+#include "ea_offer.h"
 #pragma comment(lib, "bcrypt.lib")
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "version.lib")
@@ -312,10 +313,10 @@ static int check(const std::wstring& path, const std::wstring& source) {
 // the values of a short list of bracketed keys, each checked for its shape (allowed_value). A warning or error also
 // gets its own words cut down (reduced), or a note that they were withheld where they may name an account.
 // Which lines: 1, lines that name this game (its content id, its slug, or an offer id seen for it) and are about a
-// licence; 2, the SDK connection lines for those offer ids; 3, warnings and errors about a licence in the twenty
+// licence or an entitlement; 2, the SDK connection lines for those offer ids; 3, warnings and errors about a licence in the twenty
 // seconds after a line of kind 1, unless they name another game. Telemetry and presence lines never.
 // Lines are tab-separated in the log: number, [time, UTC], PID, TID, level, (function), message.
-static const char* kDefaultOffer = "Origin.OFR.50.0004097";   // what sws_launch.exe names unless launch.ini's ea_offer says otherwise
+static const char* kDefaultOffer = kEaDefaultOffer;   // what sws_launch.exe names when the log says nothing (ea_offer.h)
 static const long long kAfterMs = 20000;   // on the development PC a request and its SDK connection are about 7 s apart
 struct EaLine { long long ms = 0; std::string ts, level, func, msg; int keep = 0; };
 struct KV { std::string key, val; };
@@ -341,7 +342,7 @@ static bool has_id(const std::string& h, const std::string& id) {
 // letters, digits and the extra characters only, and not too long
 static bool made_of(const std::string& v, const char* extra, size_t maxLen) {
     if (v.empty() || v.size() > maxLen) return false;
-    for (char c : v) if (!alnum(c) && !strchr(extra, c)) return false;
+    for (char c : v) if (!alnum(c) && !(c && strchr(extra, c))) return false;
     return true;
 }
 // every key[value], key [value], key=[value] and key:[value] of a message
@@ -390,10 +391,15 @@ static std::string reduced(const std::string& m, const std::vector<std::string>&
     return trimmed(o);
 }
 // the value of an allowed key, if it has the shape that key's values have
-static bool allowed_value(const KV& kv, bool connection, const std::vector<std::string>& ids, std::string& shown) {
+static bool allowed_value(const KV& kv, bool connection, const std::vector<std::string>& ids, const std::vector<std::string>& offerIds, std::string& shown) {
     const std::string& v = kv.val; shown = v;
     if (is_key(kv.key, { "offer", "offerId" })) return made_of(v, ".:_-", 40);
-    if (is_key(kv.key, { "contentId", "content", "MasterTitleID" })) return made_of(v, "", 12) && std::all_of(v.begin(), v.end(), [](char c) { return isdigit((unsigned char)c) != 0; });
+    // A content id is digits. The EA app also writes an offer id under this key ("Could not find entitlement for
+    // contentId [Origin.OFR.50.0004097]", seen 2026-12-06), so one of THIS GAME'S offer ids is allowed here too, and
+    // nothing else that isn't digits (the second reader of PR 58 got content[SomeName] through a looser rule).
+    if (is_key(kv.key, { "contentId", "content", "MasterTitleID" }))
+        return (made_of(v, "", 12) && std::all_of(v.begin(), v.end(), [](char c) { return isdigit((unsigned char)c) != 0; })) ||
+               std::find(offerIds.begin(), offerIds.end(), v) != offerIds.end();
     if (is_key(kv.key, { "slug" })) return made_of(v, "-", 40);
     if (is_key(kv.key, { "requestSource" })) return made_of(v, " ", 24);
     if (is_key(kv.key, { "error" })) { if (may_name_account(v)) shown = "withheld: it may name an account"; else shown = reduced(v, ids, 80); return !shown.empty(); }
@@ -462,10 +468,13 @@ static void ea_licence_lines(const std::vector<Candidate>& found, const std::wst
         lines.push_back(std::move(L));
     }
     auto noise = [](const EaLine& L) { return icontains(L.func, "telemetry") || icontains(L.func, "presence") || icontains(L.msg, "Telemetry Event"); };
-    auto licence = [](const EaLine& L) { return icontains(L.func, "licen") || icontains(L.msg, "licen"); };
+    // about a licence or an entitlement. Seen 2026-12-06, the mod starting a copy licensed only through the Epic Games
+    // Store: the EA app wrote "Could not find entitlement for contentId [Origin.OFR.50.0004097]" five times in a quarter
+    // of a second (entitlementHelpers::findByContentId, level INFO), no licence request followed, and the game was gone.
+    auto licence = [](const EaLine& L) { return icontains(L.func, "licen") || icontains(L.msg, "licen") || icontains(L.func, "entitle") || icontains(L.msg, "entitle"); };
     // an offer id this game was started or licensed under: where the game asks for its licence, and where the EA app
     // itself issues the launch (ClientLauncher::requestLicenseAndLaunch)
-    struct Offer { std::string id; int asked = 0, launched = 0; std::string lastAsked, lastLaunched; };
+    struct Offer { std::string id; int asked = 0, launched = 0, none = 0; std::string lastAsked, lastLaunched, lastNone; };
     std::vector<Offer> offers; offers.push_back({ kDefaultOffer });
     std::string epicProxy;   // the last time the EA app started this game through its Epic Games Store helper
     for (auto& L : lines) {   // 1: lines about a licence that name this game
@@ -478,11 +487,12 @@ static void ea_licence_lines(const std::vector<Candidate>& found, const std::wst
         if (icontains(L.msg, "EAEgsProxy")) epicProxy = L.ts;
         if (!licence(L)) continue;
         L.keep = 1;
-        for (auto& kv : bracketed(L.msg)) {
+        bool launchLine = icontains(L.func, "requestLicenseAndLaunch"), askLine = icontains(L.msg, "Requesting license");
+        if (launchLine || askLine) for (auto& kv : bracketed(L.msg)) {
             if (!is_key(kv.key, { "offer" }) || !made_of(kv.val, ".:_-", 40)) continue;
             auto it = std::find_if(offers.begin(), offers.end(), [&](const Offer& x) { return x.id == kv.val; });
             if (it == offers.end()) { offers.push_back({ kv.val }); it = offers.end() - 1; }
-            if (icontains(L.func, "requestLicenseAndLaunch")) { it->launched++; it->lastLaunched = L.ts; } else { it->asked++; it->lastAsked = L.ts; }
+            if (launchLine) { it->launched++; it->lastLaunched = L.ts; } else { it->asked++; it->lastAsked = L.ts; }
             break;
         }
     }
@@ -491,7 +501,10 @@ static void ea_licence_lines(const std::vector<Candidate>& found, const std::wst
     for (auto& L : lines) {
         if (L.keep == 1) { if (L.ms) lastOurs = L.ms; continue; }
         if (noise(L)) continue;
-        if (licence(L)) for (auto& o : offers) if ((o.asked || o.launched) && has_id(L.msg, o.id)) L.keep = 1;   // names only an offer id seen for this game
+        if (licence(L)) for (auto& o : offers) if (has_id(L.msg, o.id)) {   // names only an offer id of this game (the mod's default among them)
+            L.keep = 1;
+            if (icontains(L.msg, "Could not find entitlement")) { o.none++; o.lastNone = L.ts; }
+        }
         if (L.keep == 1) { if (L.ms) lastOurs = L.ms; continue; }
         if (icontains(L.func, "handleGameConnectionChange")) {   // 2: the game's SDK connection, for an offer id of this game
             for (auto& kv : bracketed(L.msg)) if (is_key(kv.key, { "id" }) && our_offer(kv.val)) L.keep = 2;
@@ -516,8 +529,26 @@ static void ea_licence_lines(const std::vector<Candidate>& found, const std::wst
         "Please read this section before you post the report: an error text is the EA app's own wording.\n");
     for (auto& o : offers) if (o.launched) out("The EA app started the game as offer %s: %d time%s, last at %s\n", o.id.c_str(), o.launched, o.launched == 1 ? "" : "s", o.lastLaunched.c_str());
     for (auto& o : offers) if (o.asked) out("The game asked for its licence as offer %s: %d time%s, last at %s\n", o.id.c_str(), o.asked, o.asked == 1 ? "" : "s", o.lastAsked.c_str());
+    for (auto& o : offers) if (o.none) out("The EA app found no entitlement for offer %s: %d time%s, last at %s\n", o.id.c_str(), o.none, o.none == 1 ? "" : "s", o.lastNone.c_str());
     if (!epicProxy.empty()) out("The EA app started the game through its Epic Games Store helper (EAEgsProxy.exe), last at %s: a copy bought in the Epic Games Store.\n", epicProxy.c_str());
-    out("The mod's launcher names offer %s unless launch.ini's ea_offer says otherwise.\n", kDefaultOffer);
+    {   // The offer the mod's launcher names: the same choice, by the same code (ea_offer_choose in ea_offer.h), with
+        // launch.ini's ea_offer beside this program as the launcher reads it beside itself. For a log someone sent, their
+        // launch.ini isn't known. The launcher takes its target's content id; each one known here gets its line.
+        char ov[64] = "";
+        if (given.empty()) {
+            wchar_t ini[MAX_PATH], wov[64] = L""; GetModuleFileNameW(nullptr, ini, MAX_PATH); wchar_t* sl = wcsrchr(ini, L'\\');
+            if (sl) { wcscpy_s(sl + 1, MAX_PATH - (sl + 1 - ini), L"launch.ini"); GetPrivateProfileStringW(L"launch", L"ea_offer", L"", wov, 64, ini); }
+            size_t k = 0; for (; wov[k] && k < 63; k++) ov[k] = wov[k] < 128 ? (char)wov[k] : '?';
+            ov[k] = 0;
+        }
+        for (auto& id : ids) {
+            EaOfferChoice ch; ea_offer_choose(given.empty() ? nullptr : path.c_str(), id.c_str(), ov, &ch);
+            char why[400], note[900]; ea_offer_why(&ch, why, sizeof why); ea_offer_note(&ch, note, sizeof note);
+            out("The mod's launcher %s offer %s%s%s: %s.\n%s", given.empty() ? "names" : "would name", ch.offer,
+                ids.size() > 1 ? " for content id " : "", ids.size() > 1 ? id.c_str() : "", why, note);
+        }
+    }
+    std::vector<std::string> offerIds; for (auto& o : offers) offerIds.push_back(o.id);
     size_t from = kept.size() > 40 ? kept.size() - 40 : 0;
     out("The last %zu such line%s:\n", kept.size() - from, kept.size() - from == 1 ? "" : "s");
     for (size_t i = from; i < kept.size(); i++) {
@@ -526,7 +557,7 @@ static void ea_licence_lines(const std::vector<Candidate>& found, const std::wst
         if (!made_of(fn, "_:", 100)) fn = "?";
         std::string lvl = made_of(L.level, "", 8) ? L.level : "?";
         std::string fields;
-        for (auto& kv : bracketed(L.msg)) { std::string v; if (allowed_value(kv, L.keep == 2, ids, v)) fields += " " + kv.key + "[" + v + "]"; }
+        for (auto& kv : bracketed(L.msg)) { std::string v; if (allowed_value(kv, L.keep == 2, ids, offerIds, v)) fields += " " + kv.key + "[" + v + "]"; }
         if (_stricmp(lvl.c_str(), "INFO") && L.keep != 2) {   // a warning's or error's own words, cut down or withheld
             if (may_name_account(L.msg)) fields += "  (its text is withheld: it may name an account)";
             else { std::string r = reduced(L.msg, ids, 160); if (!r.empty()) fields += "  \"" + r + "\""; }

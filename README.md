@@ -53,8 +53,21 @@ seconds in. The launcher gives it the environment the EA app would, and the runn
 ## Before you use it
 
 - **You need your own copy of the game,** from Steam or the EA app. This repository contains no game files or game
-  data. A copy bought from the Epic Games Store is the EA app's copy: Epic hands the install to the EA app, which
-  installs its own (seen with one purchase, December 2026).
+  data. A copy bought from the Epic Games Store is installed by the EA app, as the same files (seen with one purchase,
+  December 2026), but the account holds it under another licence, an "offer id", than a copy got from the EA app
+  itself. Through v0.8.0 the mod named one fixed offer id, and on an Epic-only account the game closed within seconds
+  of starting, with no window and no message. The launcher now reads the offer id from the EA app's own log, where the
+  EA app writes it each time the game starts. So start the game once the normal way first (from the Epic Games
+  launcher, for a copy bought there). An offer the EA app has refused since it last worked is passed over: if the EA
+  app's account changes, the first start through the mod may close within seconds, and the next one takes another
+  offer. The settings app says "The game closed. Checking why..." and a few seconds later shows a window saying why
+  the game closed and what to do next (the game itself shows nothing). Wait for that window before pressing Launch
+  again: the EA app writes its refusal to its log a couple of seconds late, and a start before then names the same
+  offer. If it keeps closing, start the game once the normal way and try again. `launch.ini`'s `ea_offer=` under
+  `[launch]` overrides all of this and stays in force whatever the log shows, so remove it if the game closes. Flown 2026-12-06 on
+  one Epic-only account: first with the id set by hand in `launch.ini`, into a match, then with no `launch.ini` and
+  the launcher reading the id from the log, into the lobby. `sws_check.exe` reports the offer ids the log shows and which one the
+  launcher takes.
 - **The EA app's copy is supported** (since v0.5.0): tested then in a custom match vs AI, with the mod's unlocks,
   loadouts and creep settings working. What has been added since is built for it too, but has mostly been flown on
   Steam's copy only. It needs the EA app running and signed in.

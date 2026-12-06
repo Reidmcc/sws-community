@@ -1,0 +1,5 @@
+
+     1	[2026-01-13T10:00:00.000Z]	PID:  1234	TID:  5678	INFO    	(eax::ContentHandlers::requestLicense)	Requesting license for offer [Origin.OFR.50.0003112], contentId [16124549]
+     2	[2026-01-13T11:00:00.000Z]	PID:  1234	TID:  5678	INFO    	(eax::domain::model::content::entitlementHelpers::findByContentId)	Could not find entitlement for contentId [Origin.OFR.50.0003112]
+     3	[2026-01-13T12:00:00.000Z]	PID:  1234	TID:  5678	INFO    	(eax::ContentHandlers::requestLicense)	Requesting license for offer [Origin.OFR.50.0004097], contentId [16124549]
+     4	[2026-01-13T13:00:00.000Z]	PID:  1234	TID:  5678	INFO    	(eax::domain::model::content::entitlementHelpers::findByContentId)	Could not find entitlement for contentId [Origin.OFR.50.0004097]
