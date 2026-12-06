@@ -104,3 +104,30 @@ rows2 = [
      "Could not find entitlement for contentId [Origin.OFR.50.0004097]"),
 ]
 write(sys.argv[1].replace("_sample.log", "_sample2.log"), rows2)
+
+# Three more, for the second review of PR 58 (each was shown failing by a run).
+REQ = "eax::ContentHandlers::requestLicense"; NO = "eax::domain::model::content::entitlementHelpers::findByContentId"
+def req(ts, offer, content="16124549"): return (ts, "INFO", REQ, "Requesting license for offer [%s], contentId [%s]" % (offer, content))
+def no(ts, offer): return (ts, "INFO", NO, "Could not find entitlement for contentId [%s]" % offer)
+# 3: other games' refusals come after this game's. They name no game; only this game's offers count, so neither tool
+# may blame, or print, another game's offer (or anything else shaped like one).
+write(sys.argv[1].replace("_sample.log", "_sample3.log"), [
+    req("2026-01-12T10:00:00.000Z", "Origin.OFR.50.0003112"),
+    no("2026-01-12T11:00:00.000Z", "Origin.OFR.50.0003112"),
+    no("2026-01-12T12:00:00.000Z", "Origin.OFR.50.0009999"),
+    no("2026-01-12T12:00:01.000Z", "JANEQOFFER"),
+])
+# 4: the account changed and changed back. Both known offers have worked and been refused since; the next start takes
+# the one refused longest ago, not the default for good.
+write(sys.argv[1].replace("_sample.log", "_sample4.log"), [
+    req("2026-01-13T10:00:00.000Z", "Origin.OFR.50.0003112"),
+    no("2026-01-13T11:00:00.000Z", "Origin.OFR.50.0003112"),
+    req("2026-01-13T12:00:00.000Z", "Origin.OFR.50.0004097"),
+    no("2026-01-13T13:00:00.000Z", "Origin.OFR.50.0004097"),
+])
+# 5: twenty other games' offers are refused before this game's lines. They must not fill the table.
+write(sys.argv[1].replace("_sample.log", "_sample5.log"),
+      [no("2026-01-14T09:00:%02d.000Z" % i, "Other.OFR.%d" % i) for i in range(20)] + [
+    req("2026-01-14T10:00:00.000Z", "Origin.OFR.50.0003112"),
+    no("2026-01-14T11:00:00.000Z", "Origin.OFR.50.0003112"),
+])

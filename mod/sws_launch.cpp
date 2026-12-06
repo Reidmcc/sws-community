@@ -173,6 +173,13 @@ static void ea_offer_for(const wchar_t* content, const wchar_t* ini, EaOfferChoi
     id[k] = 0;
     ea_offer_choose(nullptr, id, ov, choice);
 }
+// The line that says which offer an EA app copy is started under. The settings app reads the offer and the content id
+// from it (EaRefusal.Named in app/Core.cs), so a start and --show-ea-offer print it through this one function, and the
+// stand-in script feeds the real line to the app's test tool. The notes follow it.
+static void print_ea_copy(const wchar_t* content, const EaOfferChoice* choice, const wchar_t* code) {
+    char why[400], note[900]; ea_offer_why(choice, why, sizeof why); ea_offer_note(choice, note, sizeof note);
+    wprintf(L"EA app copy: content %ls, offer %hs (%hs), today's launch code %ls.\n%hs", content, choice->offer, why, code, note);
+}
 // The environment the EA app gives the game, set on this process so the game inherits it. The content id is the
 // install's own (__Installer\installerdata.xml). The offer id is the one the account holds the game under, which
 // differs by how the game was got (ea_offer.h has the story: an Epic Games Store purchase is another offer than an EA
@@ -204,8 +211,7 @@ static void set_ea_environment(const wchar_t* target, bool show = false) {
         {L"EALaunchEnv", L"production"}, {L"EALaunchOfflineMode", L"false"}, {L"EAOnErrorExitRetCode", L"1"},
     };
     for (auto& v : vars) SetEnvironmentVariableW(v[0], v[1]);
-    char why[400], note[900]; ea_offer_why(&choice, why, sizeof why); ea_offer_note(&choice, note, sizeof note);
-    wprintf(L"EA app copy: content %ls, offer %ls (%hs), today's launch code %ls.\n%hs", content, offer, why, code, note);
+    print_ea_copy(content, &choice, code);
     if (show) for (auto& v : vars) wprintf(L"  %ls=%ls\n", v[0], v[1]);
 }
 
@@ -250,8 +256,7 @@ static int run(int argc, wchar_t** argv) {
         wchar_t ini[MAX_PATH]; GetModuleFileNameW(nullptr, ini, MAX_PATH);
         wchar_t* sl = wcsrchr(ini, L'\\'); if (sl) wcscpy_s(sl + 1, MAX_PATH - (sl + 1 - ini), L"launch.ini");
         EaOfferChoice choice; ea_offer_for(contentArg, ini, &choice);
-        char why[400], note[900]; ea_offer_why(&choice, why, sizeof why); ea_offer_note(&choice, note, sizeof note);
-        wprintf(L"EA app copy, content %ls: offer %hs (%hs).\n%hs", contentArg, choice.offer, why, note);
+        print_ea_copy(contentArg, &choice, L"-");
         // the same for a program (the settings app, after a game that closed at once): "-" where there is none
         wprintf(L"ea-offer: chosen=%hs why=%d refused=%hs refused_when=%hs\n", choice.offer, choice.why,
                 choice.refused[0] ? choice.refused : "-", choice.refusedWhen[0] ? choice.refusedWhen : "-");

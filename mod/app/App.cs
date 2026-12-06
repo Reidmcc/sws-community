@@ -1378,14 +1378,18 @@ namespace SwsSettings
             var t = new System.Threading.Thread(() =>
             {
                 try { using (var p = Process.GetProcessById(pid)) p.WaitForExit(); } catch { }   // gone already: clear now
-                try { BeginInvoke((Action)(() => { if (mine == launchGeneration) launchStatus.Text = ""; })); } catch { return; }   // the app may have closed
-                if (eaOffer == null || (DateTime.UtcNow - startedUtc).TotalSeconds >= EaRefusal.WithinSeconds) return;
+                bool ask = eaOffer != null && (DateTime.UtcNow - startedUtc).TotalSeconds < EaRefusal.WithinSeconds;
+                // While the app finds out, the line says so: a Launch pressed before the EA app has written its refusal
+                // would name the same offer again (the second review of PR 58).
+                try { BeginInvoke((Action)(() => { if (mine != launchGeneration) return; launchStatus.ForeColor = Theme.Muted; launchStatus.Text = ask ? "The game closed. Checking why..." : ""; })); }
+                catch { return; }   // the app may have closed
+                if (!ask) return;
                 // The EA app writes its log a second or two after the event. Flown 2026-12-06: the refusal was stamped
                 // 19:29:20.2 and the log file changed at 19:29:22.3; asked once, half a second after the game had gone, the
                 // launcher saw only an older refusal and no popup came. So ask until this start's refusal shows, for ten
                 // seconds (EaRefusal.Message is null for a refusal from before the start).
                 string refusal = null;
-                for (int i = 0; i < 10 && refusal == null; i++)
+                for (int i = 0; i < 10 && refusal == null && mine == launchGeneration; i++)   // a later start takes over: this one is history
                 {
                     System.Threading.Thread.Sleep(i == 0 ? 500 : 1000);
                     try
@@ -1395,21 +1399,24 @@ namespace SwsSettings
                     }
                     catch { }
                 }
-                if (refusal == null) return;
                 try
                 {
                     BeginInvoke((Action)(() =>
                     {
-                        if (mine == launchGeneration) { launchStatus.ForeColor = Theme.Warn; launchStatus.Text = "The game closed right after starting."; }
+                        if (mine != launchGeneration) return;   // a later start owns the line, and a popup about this one would sit over it
+                        if (refusal == null) { launchStatus.Text = ""; return; }
+                        launchStatus.ForeColor = Theme.Warn; launchStatus.Text = "The game closed right after starting.";
                         lastRefusal = refusal;
-                        if (!quietPopups) Theme.Ask(this, EaRefusal.Title, refusal, null, false, "OK", EaRefusal.Height);
+                        if (quietPopups || refusalOpen) return;   // one such window at a time
+                        refusalOpen = true;
+                        try { Theme.Ask(this, EaRefusal.Title, refusal, null, false, "OK", EaRefusal.Height); } finally { refusalOpen = false; }
                     }));
                 }
                 catch { }   // the app may have closed
             }) { IsBackground = true };
             t.Start();
         }
-        string lastRefusal; bool quietPopups;   // the test below reads the text and shows no dialog
+        string lastRefusal; bool quietPopups, refusalOpen;   // the test below reads the text and shows no dialog
         // --test-closed <report>: a stand-in "game" (ping, hidden) that ends at once after a start naming an EA offer; the
         // launcher beside the app is asked what the EA app's log shows (set LOCALAPPDATA to a made-up one first), and the
         // popup's text, if any, is reported
@@ -1426,7 +1433,7 @@ namespace SwsSettings
                 r.AppendLine("as the game closed: '" + launchStatus.Text + "'");
                 // the app keeps asking the launcher for ten seconds, since the EA app writes its log late
                 sw.Restart();
-                while (sw.ElapsedMilliseconds < 14000 && lastRefusal == null) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
+                while (sw.ElapsedMilliseconds < 14000 && launchStatus.Text == "The game closed. Checking why...") { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
                 r.AppendLine("after " + (sw.ElapsedMilliseconds / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s: '" + launchStatus.Text + "'");
                 r.AppendLine(lastRefusal == null ? "(no popup)" : "popup: " + lastRefusal);
             }

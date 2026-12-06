@@ -582,9 +582,10 @@ namespace SwsSettings
             string refused, chosen, why, when;
             if (!f.TryGetValue("refused", out refused) || refused != named) return null;
             f.TryGetValue("chosen", out chosen); f.TryGetValue("why", out why); f.TryGetValue("refused_when", out when);
-            // a refusal from before this start is an old one (launch.ini can keep naming a refused offer): not this start's
+            // a refusal from before this start is an old one (launch.ini can keep naming a refused offer): not this start's.
+            // One whose time can't be read isn't known to be this start's either, so it gets no popup.
             DateTime at;
-            if (DateTime.TryParse(when, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out at) &&
+            if (!DateTime.TryParse(when, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out at) ||
                 at < startedUtc.AddSeconds(-5)) return null;
             string normal = "start the game once the normal way (from the EA app, or from the Epic Games launcher if you bought it there), quit it, ";
             string s = "The EA app told the game that this account doesn't hold Squadrons under the licence the mod named (" + named + "), so the game closed.\n\n" +

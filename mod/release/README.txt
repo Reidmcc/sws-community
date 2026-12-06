@@ -121,8 +121,10 @@ on the project page, with what you saw on screen.
 
 EA app copy (a copy bought in the Epic Games Store too): if the game closes right after starting, the EA app most
 likely doesn't hold the game under the licence id the mod named. That happens when the EA app's account has changed,
-or the game is now owned another way. The settings app then shows a window that says so and what to do. In short: press
-Launch once more, since the mod passes over an id the EA app has just refused. If it still closes, start the game once
+or the game is now owned another way. The settings app says "The game closed. Checking why..." and, a few seconds
+later, shows a window that says so and what to do. In short: wait for that window, then press Launch once more, since
+the mod passes over an id the EA app has just refused (the EA app takes a couple of seconds to record it). If it still
+closes, start the game once
 the normal way (from the EA app, or from the Epic Games launcher if you bought it there), quit, and launch through the
 mod again. If launch.ini has an ea_offer line, remove it. sws_check.exe's report says which id the mod takes and what
 the EA app answered.

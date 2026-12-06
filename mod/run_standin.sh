@@ -196,7 +196,7 @@ if [ -f "$B/sws_check.exe" ]; then
     for never in SOMEUSER EPICNAME SHORTPW gameArgs workingDirectory SECRETLAUNCHARGUMENT lic.example URLUSER 0009999 1999999 \
         TELEMETRYUSER PRESENCEUSER OTHERGAMEERROR KIND3USER 1000123456789 signin.example URLSTATEVALUE setUrl Reconcile 12345678 \
         MUCHLATER SPACESTAMP BACKWARDS example.com PERSONA77 1000999888777 eyJ SIGPART ABCDEFGHIJ LOOSEID 1888888 1777777 \
-        NOTABSLINE "as offer :" "offer[]  " "http" "If the game closes" JANEQPUBLIC "as offer Origin.OFR.50.0005555"; do
+        NOTABSLINE "as offer :" "offer[]  " "http" "Note:" JANEQPUBLIC "as offer Origin.OFR.50.0005555"; do
         has "$never" && { echo "      (sws_check: copied, and must not be: $never)"; EAOK=0; }
     done
     # the second sample: the account changed. The offer the game last got its licence under has been refused since,
@@ -204,7 +204,7 @@ if [ -f "$B/sws_check.exe" ]; then
     EA=$("$B/sws_check.exe" --no-pause --ea-log "$T/eadesktop_sample2.log" 2>&1 | sed -n "/^EA app's log/,/^\$/p")
     for want in \
         "The mod's launcher would name offer Origin.OFR.50.0003112: a known offer: the EA app's log shows none that still works for this game (it found no entitlement for Origin.OFR.50.0004097 at 2026-01-11T10:05:00.060Z)." \
-        "If the game closes within seconds of starting: start it once the normal way" \
+        "Note: the EA app's log shows no licence that still works for this game; if the game closes, start it once the normal way." \
         "The EA app found no entitlement for offer Origin.OFR.50.0004097: 2 times"; do
         has "$want" || { echo "      (sws_check, second sample: missing: $want)"; EAOK=0; }
     done
@@ -215,7 +215,8 @@ if [ -f "$B/sws_check.exe" ]; then
     # no game). LOCALAPPDATA points at a folder under standin_logs holding a made-up EA app log; launch.ini cases run
     # from a copy of the launcher in its own folder. The second reader of PR 58 asked for the launcher to be run.
     EAL="$OUT/ealauncher"; rm -rf "$EAL"; LOGS="Electronic Arts/EA Desktop/Logs"
-    for d in one two none bak; do mkdir -p "$EAL/$d/$LOGS"; done
+    for d in one two none bak three four five; do mkdir -p "$EAL/$d/$LOGS"; done
+    for k in 3:three 4:four 5:five; do cp "$T/eadesktop_sample${k%%:*}.log" "$EAL/${k##*:}/$LOGS/EADesktop.log"; done
     cp "$T/eadesktop_sample.log" "$EAL/one/$LOGS/EADesktop.log"; cp "$T/eadesktop_sample2.log" "$EAL/two/$LOGS/EADesktop.log"
     cp "$T/eadesktop_sample.log" "$EAL/bak/$LOGS/EADesktop.bak"; printf 'nothing about an offer here\r\n' > "$EAL/bak/$LOGS/EADesktop.log"
     for d in ini inibad iniold; do mkdir -p "$EAL/$d"; cp "$B/sws_launch.exe" "$EAL/$d/"; done
@@ -226,19 +227,32 @@ if [ -f "$B/sws_check.exe" ]; then
     offer() { LOCALAPPDATA="$(win "$EAL/$1")" "$2" --show-ea-offer ${3:-} < /dev/null 2>&1; }   # log folder, launcher, extra arguments
     LOK=1
     expect() { case "$2" in *"$3"*) ;; *) echo "      (launcher, $1: missing: $3)"; echo "$2" | sed 's/^/        got: /'; LOK=0;; esac; }
-    R=$(offer one "$B/sws_launch.exe");  expect "the log's last line of this game" "$R" "content 16124549: offer Origin.OFR.50.0003112 (from the EA app's log: the EA app last started the game under it, 2026-01-10T23:30:00.000Z)."
-    case "$R" in *"If the game closes"*) echo "      (launcher: a note where the log's offer still works)"; LOK=0;; esac
-    R=$(offer one "$B/sws_launch.exe" "--content 1999999"); expect "another content id" "$R" "content 1999999: offer Origin.OFR.50.0009999 (from the EA app's log: the game last got its licence under it, 2026-01-10T23:40:00.000Z)."
-    R=$(offer two "$B/sws_launch.exe");  expect "an offer refused since it last worked" "$R" "offer Origin.OFR.50.0003112 (a known offer: the EA app's log shows none that still works for this game (it found no entitlement for Origin.OFR.50.0004097 at 2026-01-11T10:05:00.060Z))."
-    expect "the note with it" "$R" "If the game closes within seconds of starting: start it once the normal way"
-    R=$(offer none "$B/sws_launch.exe"); expect "no log" "$R" "offer Origin.OFR.50.0004097 (the mod's default: the EA app's log names no offer for this game)."
-    expect "the note with no log" "$R" "If the game closes within seconds of starting"
-    R=$(offer bak "$B/sws_launch.exe");  expect "the rotated log" "$R" "offer Origin.OFR.50.0003112 (from the EA app's log: the EA app last started the game under it, 2026-01-10T23:30:00.000Z)."
-    R=$(offer one "$EAL/ini/sws_launch.exe"); expect "launch.ini's offer" "$R" "offer Origin.OFR.50.0007777 (launch.ini's ea_offer)."
+    R=$(offer one "$B/sws_launch.exe");  expect "the log's last line of this game" "$R" "EA app copy: content 16124549, offer Origin.OFR.50.0003112 (from the EA app's log: the EA app last started the game under it, 2026-01-10T23:30:00.000Z), today's launch code -."
+    case "$R" in *"Note:"*) echo "      (launcher: a note where the log's offer still works)"; LOK=0;; esac
+    R=$(offer one "$B/sws_launch.exe" "--content 1999999"); expect "another content id" "$R" "content 1999999, offer Origin.OFR.50.0009999 (from the EA app's log: the game last got its licence under it, 2026-01-10T23:40:00.000Z),"
+    R=$(offer two "$B/sws_launch.exe");  expect "an offer refused since it last worked" "$R" "offer Origin.OFR.50.0003112 (a known offer: the EA app's log shows none that still works for this game (it found no entitlement for Origin.OFR.50.0004097 at 2026-01-11T10:05:00.060Z)),"
+    expect "the note with it" "$R" "Note: the EA app's log shows no licence that still works for this game; if the game closes, start it once the normal way."
+    R=$(offer none "$B/sws_launch.exe"); expect "no log" "$R" "offer Origin.OFR.50.0004097 (the mod's default: the EA app's log names no offer for this game),"
+    expect "the note with no log" "$R" "Note: the EA app's log shows no licence that still works for this game; if the game closes, start it once the normal way."
+    printf '%s\n' "$R" > "$EAL/start_real_4097.txt"   # the launcher's own line for a start naming that offer, for the popup check below
+    R=$(offer bak "$B/sws_launch.exe");  expect "the rotated log" "$R" "offer Origin.OFR.50.0003112 (from the EA app's log: the EA app last started the game under it, 2026-01-10T23:30:00.000Z),"
+    R=$(offer one "$EAL/ini/sws_launch.exe"); expect "launch.ini's offer" "$R" "offer Origin.OFR.50.0007777 (launch.ini's ea_offer),"
     R=$(offer one "$EAL/inibad/sws_launch.exe"); expect "a launch.ini value that isn't an offer id" "$R" "offer Origin.OFR.50.0003112 (from the EA app's log"
-    expect "and its note" "$R" "launch.ini's ea_offer isn't an offer id"
-    R=$(offer two "$EAL/iniold/sws_launch.exe"); expect "launch.ini's offer, refused since" "$R" "offer Origin.OFR.50.0004097 (launch.ini's ea_offer)."
-    expect "and its note" "$R" "remove the ea_offer line from launch.ini"
+    expect "and its note" "$R" "Note: launch.ini's ea_offer isn't an offer id, so it was passed over."
+    R=$(offer two "$EAL/iniold/sws_launch.exe"); expect "launch.ini's offer, refused since" "$R" "offer Origin.OFR.50.0004097 (launch.ini's ea_offer),"
+    expect "and its note" "$R" "Note: the EA app has refused launch.ini's ea_offer since it last worked; if the game closes, delete that line."
+    # the second review of PR 58, each shown failing by a run before the fix:
+    # other games' refusals after this game's: this game's refused offer is still the one named, and theirs never appear
+    R=$(offer three "$B/sws_launch.exe"); expect "other games' refusals" "$R" "ea-offer: chosen=Origin.OFR.50.0004097 why=4 refused=Origin.OFR.50.0003112 refused_when=2026-01-12T11:00:00.000Z"
+    case "$R" in *0009999*|*JANEQOFFER*) echo "      (launcher: another game's refused offer is named)"; LOK=0;; esac
+    C=$("$B/sws_check.exe" --no-pause --ea-log "$T/eadesktop_sample3.log" 2>&1 | sed -n "/^EA app's log/,/^\$/p")
+    expect "sws_check on the same log" "$C" "it found no entitlement for Origin.OFR.50.0003112 at 2026-01-12T11:00:00.000Z"
+    case "$C" in *0009999*|*JANEQOFFER*) echo "      (sws_check: another game's refused offer is printed)"; LOK=0;; esac
+    # the account changed and changed back: the offer refused longest ago is next, not the default for good
+    R=$(offer four "$B/sws_launch.exe"); expect "two account changes" "$R" "ea-offer: chosen=Origin.OFR.50.0003112 why=5 refused=Origin.OFR.50.0004097 refused_when=2026-01-13T13:00:00.000Z"
+    expect "its reason" "$R" "the one refused longest ago"
+    # twenty other games' refusals first: this game's lines are still recorded
+    R=$(offer five "$B/sws_launch.exe"); expect "a log full of other games' refusals" "$R" "ea-offer: chosen=Origin.OFR.50.0004097 why=4 refused=Origin.OFR.50.0003112 refused_when=2026-01-14T11:00:00.000Z"
     if [ "$LOK" = 1 ]; then echo "PASS  the launcher names the offer the EA app's log shows still works; launch.ini's wins; a refused or missing one gets a known offer and a note"
     else echo "FAIL  the launcher's choice of offer id"; STATUS=1; fi
 
@@ -253,6 +267,11 @@ if [ -f "$B/sws_check.exe" ]; then
     printf "EA app copy: content 16124549, offer Origin.OFR.50.0003112 (test), today's launch code 1.\r\nStarted pid 1 with sws_server.dll queued to load at startup.\r\n" > "$EAL/start_3112.txt"
     printf "Started pid 1 with sws_server.dll queued to load at startup.\r\n" > "$EAL/start_steam.txt"
     closed() { "$B/sws_settings_test.exe" "$(win "$B")" --closed "$(win "$EAL/$1")" "$(win "$EAL/$2")" "$3" 2>&1; }   # the start's output, the report after, the start's time
+    R=$(closed start_real_4097.txt report_two.txt 2026-01-11T10:04:50Z)
+    expect "the offer read from the launcher's own line" "$R" "named Origin.OFR.50.0004097, content 16124549"
+    expect "the popup from the launcher's own line" "$R" "Press Launch again: the mod will name another licence this time (Origin.OFR.50.0003112)."
+    printf 'ea-offer: chosen=Origin.OFR.50.0003112 why=4 refused=Origin.OFR.50.0004097 refused_when=-\n' > "$EAL/report_notime.txt"
+    R=$(closed start_4097.txt report_notime.txt 2026-01-11T10:04:50Z); expect "no popup for a refusal with no readable time" "$R" "(no popup)"
     R=$(closed start_4097.txt report_two.txt 2026-01-11T10:04:50Z)
     expect "the popup's reason" "$R" "doesn't hold Squadrons under the licence the mod named (Origin.OFR.50.0004097)"
     expect "the popup's next step" "$R" "Press Launch again: the mod will name another licence this time (Origin.OFR.50.0003112)."
