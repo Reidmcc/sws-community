@@ -60,6 +60,15 @@ rows = [
     ("2026-01-10T22:00:06.000Z", "INFO", L + "check", "License check LOOSEID a16124549f"),                # the id inside another word
     ("2026-01-10T22:00:07.000Z", "INFO", L + "list", "License check for contentIds [16124549, 1888888, 1777777]"),
     ("2026-01-10T22:00:08.000Z", "INFO", "eax::ContentHandlers::requestLicense", "Requesting license for offer [], contentId [16124549]"),
+    # the mod starting a copy the account holds under another offer (seen 2026-12-06 with an Epic Games Store copy):
+    # the EA app finds no entitlement for the offer the mod's launcher names, and no licence request follows.
+    # The third line is another game's.
+    ("2026-01-10T23:00:00.000Z", "INFO", "eax::domain::model::content::entitlementHelpers::findByContentId",
+     "Could not find entitlement for contentId [Origin.OFR.50.0004097]"),
+    ("2026-01-10T23:00:00.060Z", "INFO", "eax::domain::model::content::entitlementHelpers::findByContentId",
+     "Could not find entitlement for contentId [Origin.OFR.50.0004097]"),
+    ("2026-01-10T23:00:00.120Z", "INFO", "eax::domain::model::content::entitlementHelpers::findByContentId",
+     "Could not find entitlement for contentId [Origin.OFR.50.0009999]"),
 ]
 with open(sys.argv[1], "wb") as f:
     f.write(b"\r\n")

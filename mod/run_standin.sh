@@ -185,7 +185,9 @@ if [ -f "$B/sws_check.exe" ]; then
         "2026-01-10T21:00:15.000Z FATAL services::LicenseManager::fail:  \"License subsystem failed with code <number>\"" \
         "offer[Origin.OFR.50.0003112]  \"License request denied for offer []\"" \
         "2026-01-10T22:00:00.000Z INFO  services::LicenseManager::requestLicense: slug[star-wars-squadrons] contentId[16124549]" \
-        "The last 15 such lines:"; do
+        "The EA app found no entitlement for offer Origin.OFR.50.0004097: 2 times, last at 2026-01-10T23:00:00.060Z" \
+        "2026-01-10T23:00:00.060Z INFO  domain::model::content::entitlementHelpers::findByContentId: contentId[Origin.OFR.50.0004097]" \
+        "The last 17 such lines:"; do
         has "$want" || { echo "      (sws_check: missing: $want)"; EAOK=0; }
     done
     for never in SOMEUSER EPICNAME SHORTPW gameArgs workingDirectory SECRETLAUNCHARGUMENT lic.example URLUSER 0009999 1999999 \
