@@ -241,6 +241,27 @@ if [ -f "$B/sws_check.exe" ]; then
     expect "and its note" "$R" "remove the ea_offer line from launch.ini"
     if [ "$LOK" = 1 ]; then echo "PASS  the launcher names the offer the EA app's log shows still works; launch.ini's wins; a refused or missing one gets a known offer and a note"
     else echo "FAIL  the launcher's choice of offer id"; STATUS=1; fi
+
+    # The settings app's popup after an EA app copy closes right after starting (EaRefusal in Core.cs, through the test
+    # tool): its text comes from the launcher's report afterwards. A start that named the offer the EA app then refused
+    # gets it, worded for what the next start will do; a refusal older than the start, a start that named another
+    # offer, and a Steam start get none.
+    LOK=1
+    R=$(offer two "$B/sws_launch.exe"); expect "the report line for a program" "$R" "ea-offer: chosen=Origin.OFR.50.0003112 why=4 refused=Origin.OFR.50.0004097 refused_when=2026-01-11T10:05:00.060Z"
+    printf '%s\n' "$R" > "$EAL/report_two.txt"; cp "$B/sws_launch.exe" "$EAL/iniold/"; offer two "$EAL/iniold/sws_launch.exe" > "$EAL/report_iniold.txt"
+    printf "EA app copy: content 16124549, offer Origin.OFR.50.0004097 (test), today's launch code 1.\r\nStarted pid 1 with sws_server.dll queued to load at startup.\r\n" > "$EAL/start_4097.txt"
+    printf "EA app copy: content 16124549, offer Origin.OFR.50.0003112 (test), today's launch code 1.\r\nStarted pid 1 with sws_server.dll queued to load at startup.\r\n" > "$EAL/start_3112.txt"
+    printf "Started pid 1 with sws_server.dll queued to load at startup.\r\n" > "$EAL/start_steam.txt"
+    closed() { "$B/sws_settings_test.exe" "$(win "$B")" --closed "$(win "$EAL/$1")" "$(win "$EAL/$2")" "$3" 2>&1; }   # the start's output, the report after, the start's time
+    R=$(closed start_4097.txt report_two.txt 2026-01-11T10:04:50Z)
+    expect "the popup's reason" "$R" "doesn't hold Squadrons under the licence the mod named (Origin.OFR.50.0004097)"
+    expect "the popup's next step" "$R" "Press Launch again: the mod will name another licence this time (Origin.OFR.50.0003112)."
+    R=$(closed start_4097.txt report_iniold.txt 2026-01-11T10:04:50Z); expect "the popup where launch.ini names the offer" "$R" "Delete that line, then press Launch again."
+    R=$(closed start_4097.txt report_two.txt 2026-01-11T10:06:00Z); expect "no popup for a refusal older than the start" "$R" "(no popup)"
+    R=$(closed start_3112.txt report_two.txt 2026-01-11T10:04:50Z); expect "no popup where the start named another offer" "$R" "(no popup)"
+    R=$(closed start_steam.txt report_two.txt 2026-01-11T10:04:50Z); expect "no popup for a Steam start" "$R" "(no popup: the start names no EA offer)"
+    if [ "$LOK" = 1 ]; then echo "PASS  the settings app's popup for a start the EA app refused: its reason and next step, and none where it doesn't apply"
+    else echo "FAIL  the settings app's popup text for a refused start"; STATUS=1; fi
 else echo "FAIL  build\\sws_check.exe is missing"; STATUS=1; fi
 [ -n "$LOG" ] && echo "log: $LOG"
 exit $STATUS

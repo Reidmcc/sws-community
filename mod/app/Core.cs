@@ -551,4 +551,52 @@ namespace SwsSettings
         public bool Autostart { get { return Ini.GetInt(File, "server", "autostart", 1) != 0; } }
         public string AutostartMap { get { return Ini.Get(File, "server", "autostart_map", "random").Trim(); } set { Ini.Set(File, "server", "autostart_map", value); } }
     }
+
+    // The game closed right after the mod started the EA app's copy, and the EA app's log shows why: it found no
+    // entitlement for the offer id ("licence") the launcher named. Seen 2026-12-06 with a copy bought in the Epic Games
+    // Store, which the account holds under another offer than the one the launcher named then; the game shows no
+    // window and no message when this happens. It is what a changed account looks like too. The launcher passes a
+    // refused offer over on the next start (mod/ea_offer.h); this is the word to the player in between.
+    // The app asks the launcher after the game has gone (sws_launch.exe --show-ea-offer --content <id>, which starts
+    // nothing) and reads its "ea-offer:" line.
+    static class EaRefusal
+    {
+        public const string Title = "The game closed right after starting";
+        public const int Height = 330;
+        public const double WithinSeconds = 120;   // a game that ran longer than this didn't fail to start
+
+        // from the launcher's output for the start: "EA app copy: content <id>, offer <offer> (<why>), ..."
+        public static bool Named(string launchOutput, out string offer, out string content)
+        {
+            var m = Regex.Match(launchOutput ?? "", @"EA app copy: content (\d+), offer ([A-Za-z0-9.:_-]+) \(");
+            offer = m.Success ? m.Groups[2].Value : null; content = m.Success ? m.Groups[1].Value : null;
+            return m.Success;
+        }
+        // The popup's text, or null where the EA app didn't refuse the offer this start named. `report` is the
+        // launcher's --show-ea-offer output afterwards; `startedUtc` when the start was asked for.
+        public static string Message(string named, string report, DateTime startedUtc)
+        {
+            var line = (report ?? "").Replace("\r", "").Split('\n').FirstOrDefault(x => x.StartsWith("ea-offer:"));
+            if (line == null || string.IsNullOrEmpty(named)) return null;
+            var f = Regex.Matches(line, @"(\w+)=(\S+)").Cast<Match>().ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
+            string refused, chosen, why, when;
+            if (!f.TryGetValue("refused", out refused) || refused != named) return null;
+            f.TryGetValue("chosen", out chosen); f.TryGetValue("why", out why); f.TryGetValue("refused_when", out when);
+            // a refusal from before this start is an old one (launch.ini can keep naming a refused offer): not this start's
+            DateTime at;
+            if (DateTime.TryParse(when, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out at) &&
+                at < startedUtc.AddSeconds(-5)) return null;
+            string normal = "start the game once the normal way (from the EA app, or from the Epic Games launcher if you bought it there), quit it, ";
+            string s = "The EA app told the game that this account doesn't hold Squadrons under the licence the mod named (" + named + "), so the game closed.\n\n" +
+                       "That happens when the EA app is signed in to a different account than the last time the game ran, or when the game is now " +
+                       "owned another way: an EA Play subscription that ended, or a copy bought in the Epic Games Store.\n\n";
+            if (why == "1")
+                s += "launch.ini beside this app names that licence (its ea_offer line). Delete that line, then press Launch again.\n\nIf it closes again, " + normal + "and press Launch again.";
+            else if (!string.IsNullOrEmpty(chosen) && chosen != named)
+                s += "Press Launch again: the mod will name another licence this time (" + chosen + ").\n\nIf it closes again, " + normal + "and press Launch again.";
+            else
+                s += "To fix it, " + normal + "then press Launch again.";
+            return s + " sws_check.exe's report shows what the EA app answered.";
+        }
+    }
 }

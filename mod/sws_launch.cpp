@@ -252,6 +252,9 @@ static int run(int argc, wchar_t** argv) {
         EaOfferChoice choice; ea_offer_for(contentArg, ini, &choice);
         char why[400], note[900]; ea_offer_why(&choice, why, sizeof why); ea_offer_note(&choice, note, sizeof note);
         wprintf(L"EA app copy, content %ls: offer %hs (%hs).\n%hs", contentArg, choice.offer, why, note);
+        // the same for a program (the settings app, after a game that closed at once): "-" where there is none
+        wprintf(L"ea-offer: chosen=%hs why=%d refused=%hs refused_when=%hs\n", choice.offer, choice.why,
+                choice.refused[0] ? choice.refused : "-", choice.refusedWhen[0] ? choice.refusedWhen : "-");
         return 0;
     }
     wchar_t dll[MAX_PATH];

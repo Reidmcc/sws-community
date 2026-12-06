@@ -12,6 +12,17 @@ namespace SwsSettings
         static int Main(string[] args)
         {
             if (args.Length < 2) { Console.WriteLine("usage: sws_settings_test <dir> <profile> [<profile> ...] | <dir> --words | <dir> --configs | <dir> --tips"); return 2; }
+            if (args[1] == "--closed")   // <dir> --closed <the start's launcher output> <the launcher's offer report after> <started, UTC>
+            {
+                if (args.Length < 5) { Console.WriteLine("usage: sws_settings_test <dir> --closed <launch output file> <offer report file> <started UTC, e.g. 2026-01-11T10:04:50Z>"); return 2; }
+                string offer, content;
+                if (!EaRefusal.Named(System.IO.File.ReadAllText(args[2]), out offer, out content)) { Console.WriteLine("(no popup: the start names no EA offer)"); return 0; }
+                var started = DateTime.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal);
+                string msg = EaRefusal.Message(offer, System.IO.File.ReadAllText(args[3]), started);
+                Console.WriteLine("named " + offer + ", content " + content);
+                Console.WriteLine(msg == null ? "(no popup)" : EaRefusal.Title + "\n" + msg);
+                return 0;
+            }
             if (args[1] == "--words")   // every field in defaults.ini with its readable name, for review
             {
                 var d = Defaults.Load(args[0]);

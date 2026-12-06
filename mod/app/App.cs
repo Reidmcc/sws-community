@@ -98,10 +98,12 @@ namespace SwsSettings
                 f.Controls.AddRange(new Control[] { lbl, tb, buttons });
                 f.AcceptButton = ok; f.CancelButton = cancel;
                 f.Load += (s, e) => { DarkTitle(f); if (input) { tb.Focus(); tb.SelectAll(); } };
+                if (ShotTo != null) f.Shown += (s, e) => { Application.DoEvents(); using (var bmp = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size)); bmp.Save(ShotTo); } f.Close(); };
                 return f.ShowDialog(owner) == DialogResult.OK ? (input ? tb.Text.Trim() : "yes") : null;
             }
         }
         public static void Tell(IWin32Window owner, string title, string text) { Ask(owner, title, text, null, false); }
+        public static string ShotTo;   // --shot-popup: the next dialog is drawn to this image file and closed
     }
 
     // a checkbox drawn for the dark theme: a dark box, an accent fill and check mark when checked
@@ -1305,6 +1307,7 @@ namespace SwsSettings
             ApplyPlaySettings();
             string args = LaunchArgs();
             launchStatus.ForeColor = Theme.Muted; launchStatus.Text = "Starting...";
+            launchAskedUtc = DateTime.UtcNow;
             var t = new System.Threading.Thread(() =>
             {
                 int code; string output = RunLauncher(launcher, args, out code);
@@ -1355,7 +1358,8 @@ namespace SwsSettings
                 launchStatus.ForeColor = Theme.Good;
                 launchStatus.Text = "The game is running." + (note.Length > 0 ? " " + note : "");
                 int pid; var parts = started.Split(' ');
-                if (parts.Length > 2 && int.TryParse(parts[2], out pid)) WatchGame(pid);
+                string eaOffer, eaContent; EaRefusal.Named(output, out eaOffer, out eaContent);   // null for a Steam copy
+                if (parts.Length > 2 && int.TryParse(parts[2], out pid)) WatchGame(pid, eaOffer, eaContent, launchAskedUtc == default(DateTime) ? DateTime.UtcNow.AddSeconds(-30) : launchAskedUtc);
                 return;
             }
             launchStatus.ForeColor = Theme.Warn;
@@ -1364,16 +1368,61 @@ namespace SwsSettings
         }
         // The status line under Launch says the game is running until that process exits, then clears. A later launch
         // takes over the line, so an older watcher only clears it if no launch has happened since.
-        int launchGeneration;
-        void WatchGame(int pid)
+        // For the EA app's copy there is one more thing to say: if the game closes right after starting because the EA app
+        // refused the licence the launcher named (EaRefusal in Core.cs), a popup says why and what to do. The game shows
+        // nothing itself. The launcher is asked afterwards what the EA app's log shows; it starts nothing for that.
+        int launchGeneration; DateTime launchAskedUtc;
+        void WatchGame(int pid, string eaOffer = null, string eaContent = null, DateTime startedUtc = default(DateTime))
         {
             int mine = ++launchGeneration;
             var t = new System.Threading.Thread(() =>
             {
                 try { using (var p = Process.GetProcessById(pid)) p.WaitForExit(); } catch { }   // gone already: clear now
-                try { BeginInvoke((Action)(() => { if (mine == launchGeneration) launchStatus.Text = ""; })); } catch { }   // the app may have closed
+                string refusal = null;
+                try
+                {
+                    if (eaOffer != null && (DateTime.UtcNow - startedUtc).TotalSeconds < EaRefusal.WithinSeconds)
+                    {
+                        System.Threading.Thread.Sleep(500);   // the EA app's log lines for this start are a moment behind
+                        int code; string report = RunLauncher(Path.Combine(dir, "sws_launch.exe"), "--show-ea-offer --content " + eaContent, out code);
+                        refusal = EaRefusal.Message(eaOffer, report, startedUtc);
+                    }
+                }
+                catch { }
+                try
+                {
+                    BeginInvoke((Action)(() =>
+                    {
+                        if (mine == launchGeneration) launchStatus.Text = "";
+                        if (refusal == null) return;
+                        if (mine == launchGeneration) { launchStatus.ForeColor = Theme.Warn; launchStatus.Text = "The game closed right after starting."; }
+                        lastRefusal = refusal;
+                        if (!quietPopups) Theme.Ask(this, EaRefusal.Title, refusal, null, false, "OK", EaRefusal.Height);
+                    }));
+                }
+                catch { }   // the app may have closed
             }) { IsBackground = true };
             t.Start();
+        }
+        string lastRefusal; bool quietPopups;   // the test below reads the text and shows no dialog
+        // --test-closed <report>: a stand-in "game" (ping, hidden) that ends at once after a start naming an EA offer; the
+        // launcher beside the app is asked what the EA app's log shows (set LOCALAPPDATA to a made-up one first), and the
+        // popup's text, if any, is reported
+        public string TestClosed(string offer)
+        {
+            quietPopups = true; launchAskedUtc = DateTime.UtcNow;
+            var r = new System.Text.StringBuilder();
+            using (var g = Process.Start(new ProcessStartInfo("ping", "-n 1 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true }))
+            {
+                ShowLaunchResult(0, "EA app copy: content 16124549, offer " + offer + " (test), today's launch code 1.\nStarted pid " + g.Id + " with sws_server.dll queued to load at startup.");
+                r.AppendLine("after launch: '" + launchStatus.Text + "'");
+                var sw = Stopwatch.StartNew();
+                while (sw.ElapsedMilliseconds < 20000 && !(g.HasExited && launchStatus.Text != "The game is running.")) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
+                for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
+                r.AppendLine("after the game closed: '" + launchStatus.Text + "'");
+                r.AppendLine(lastRefusal == null ? "(no popup)" : "popup: " + lastRefusal);
+            }
+            return r.ToString();
         }
         // --test-status: the status line after a launch, with stand-in "games" (ping, hidden): it says running, stays while the
         // latest launch runs even when an earlier one exits, and clears when the latest exits
@@ -1455,6 +1504,19 @@ namespace SwsSettings
                     using (var bmp = new Bitmap(form.Width, form.Height)) { form.DrawToBitmap(bmp, new Rectangle(Point.Empty, form.Size)); bmp.Save(args[1]); }
                     form.Close();
                 };
+            }
+            // --shot-popup <png> <text file>: the "game closed right after starting" dialog with that text, drawn to an image
+            if (args.Length >= 3 && args[0] == "--shot-popup")
+            {
+                Theme.ShotTo = args[1];
+                Theme.Ask(null, EaRefusal.Title, File.ReadAllText(args[2]).Replace("\r", ""), null, false, "OK", EaRefusal.Height);
+                return;
+            }
+            // --test-closed <report> <offer>: the popup after a game that closes at once (see TestClosed)
+            if (args.Length >= 3 && args[0] == "--test-closed")
+            {
+                form.StartPosition = FormStartPosition.Manual; form.Location = new Point(-4000, -4000); form.ShowInTaskbar = false;
+                form.Shown += (s, e) => { string r; try { r = form.TestClosed(args[2]); } catch (Exception ex) { r = "EXCEPTION " + ex; } File.WriteAllText(args[1], r); form.Close(); };
             }
             // --test-launch <report>: the launch path after the confirmation popup, reported to a file
             if (args.Length >= 2 && args[0] == "--test-launch")
