@@ -11,7 +11,9 @@ Before you start (please read)
 ------------------------------
 - You need your own copy of the game, from Steam or the EA app. Bought it from the Epic Games Store? Epic hands the
   install to the EA app, so what you have is the EA app's copy. If the launcher says it doesn't know your copy, run
-  sws_check.exe (it only reads the game's exe) and attach its report to a new issue on the project page.
+  sws_check.exe and attach its report to a new issue on the project page. It changes nothing: it reads the game's exe,
+  and for the EA app's copy the EA app's log, from which it takes only this game's licence ids, times and error texts.
+  Read the report before you post it.
 - The EA app's copy has been supported since v0.5.0, when it was tested in a custom match vs AI with the mod's
   unlocks, loadouts and creep settings working. What has been added since is built for it too, but has mostly been
   flown on Steam's copy only. Please tell us how it goes.

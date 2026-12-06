@@ -210,8 +210,15 @@ Windows, with Visual Studio 2022 Build Tools (C++). From `mod/`:
 
 - `build_server.bat` builds `sws_server.dll`, `sws_launch.exe`, `sws_check.exe`, the server test DLL and the stand-in
   test target. `sws_check.exe` (issue #17) checks whether a copy of the game is the build the mod targets: it reads the
-  exe only, compares its SHA-256 and the 16 bytes at each game address the mod uses (`mod/check_sites.h`, from
-  `tools/gen_check_sites.py`, stored as hashes), and writes `sws_check_report.txt` beside itself.
+  game's exe, compares its SHA-256 and the 16 bytes at each game address the mod uses (`mod/check_sites.h`, from
+  `tools/gen_check_sites.py`, stored as hashes), and writes `sws_check_report.txt` beside itself. Where the EA app is
+  installed it also reads the EA app's own log and reports, for the lines about this game's licence: which offer id
+  the EA app starts the game under, which one the game asked a licence for, and any licence error in the twenty
+  seconds after. No line is copied as written: each is rebuilt from its time, the EA app's function name and the
+  values of a few named keys (offer and content ids, the SDK connection's state, error texts cut down), and a warning
+  whose text may name an account is withheld. The report asks the player to read that section before posting it.
+  `sws_check.exe --ea-log <EADesktop.log>` does the same for a log file someone sent. The sample log for its test is
+  made by `tools/gen_ealog_fixture.py`.
 - `build_app.bat` builds the settings app, `sws_settings.exe` (C#, the .NET Framework that ships with Windows), and
   `sws_settings_test.exe`, which prints the fingerprint the app computes for a profile, to check against the DLL's log.
   `sws_settings.exe --shot <png> [values]` renders the window to an image and exits. `sws_settings_test.exe <build
