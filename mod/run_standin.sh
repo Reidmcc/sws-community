@@ -158,5 +158,24 @@ else echo "FAIL  ship-scale lock components or lock_log line missing or wrong"; 
 if [ -n "$LOG" ] && grep -q "creep: ywing creep: hull 900 (the profile's), shields 600 (the creep default)" "$LOG" && grep -q "creep: awing creep: hull 125 (the creep default)" "$LOG"; then
     echo "PASS  creep hull and shields: a profile value wins over the creep default, by ship type"
 else echo "FAIL  creep durability lines missing or wrong"; STATUS=1; fi
+# sws_check's EA app licence lines (2026-12-05), from a made-up log in the real line format: this game's licence lines,
+# its SDK connection and what went wrong right after a request are copied; another game's lines, telemetry and presence,
+# the launch request's arguments, a line with an address, unrelated complaints and long values are not
+if [ -f "$B/sws_check.exe" ]; then
+    EA=$("$B/sws_check.exe" --no-pause --ea-log "$T/eadesktop_sample.log" 2>&1)
+    has() { printf '%s\n' "$EA" | grep -qF -- "$1"; }
+    if has "The EA app started the game as offer Origin.OFR.50.0003112: 1 time" \
+       && has "The game asked for its licence as offer Origin.OFR.50.0003112: 1 time" \
+       && has "The game asked for its licence as offer Origin.OFR.50.0004097: 1 time" \
+       && has "through its Epic Games Store helper (EAEgsProxy.exe), last at 2026-01-10T20:00:00.200Z" \
+       && has "connected[true] id[Origin.OFR.50.0003112]" \
+       && has "error[Entitlement not found]" && has "License denied by the server" \
+       && has "ticket[<long value removed>]" \
+       && ! has "much later" && ! has "0009999" && ! has "1999999" && ! has "TELEMETRYUSER" && ! has "PRESENCEUSER" \
+       && ! has "SECRETLAUNCHARGUMENT" && ! has "example.com" && ! has "URLSTATEVALUE" && ! has "setUrl" && ! has "Reconcile" \
+       && ! has "ABCDEFGHIJKLMNOP"; then
+        echo "PASS  sws_check copies only this game's licence lines from an EA app log"
+    else echo "FAIL  sws_check's EA app licence lines: something missing, or something copied that must not be"; printf '%s\n' "$EA" | sed -n '/EA app.s log/,$p'; STATUS=1; fi
+else echo "FAIL  build\\sws_check.exe is missing"; STATUS=1; fi
 [ -n "$LOG" ] && echo "log: $LOG"
 exit $STATUS

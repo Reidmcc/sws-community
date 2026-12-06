@@ -1,0 +1,19 @@
+
+     1	[2026-01-10T20:00:00.100Z]	PID:  1234	TID:  5678	INFO    	(eax::components::launchCheck::ClientLauncher::requestLicenseAndLaunch)	[GAME] Issuing launch: workingDirectory[C:\Games\STAR WARS Squadrons] offer[Origin.OFR.50.0003112] content[16124549] gameArgs ["C:\Games\STAR WARS Squadrons\starwarssquadrons.exe" ]
+     2	[2026-01-10T20:00:00.200Z]	PID:  1234	TID:  5678	INFO    	(eax::components::gameLocalServices::ProcessCoordinator::handleLaunchGame)	Processing launch request: offerId[Origin.OFR.50.0003112] contentId[16124549] exe[C:\Program Files\Electronic Arts\EA Desktop\EA Desktop\EAEgsProxy.exe] args[SECRETLAUNCHARGUMENT]
+     3	[2026-01-10T20:00:20.000Z]	PID:  1234	TID:  5678	INFO    	(eax::ContentHandlers::requestLicense)	Requesting license for offer [Origin.OFR.50.0003112], contentId [16124549]
+     4	[2026-01-10T20:00:27.000Z]	PID:  1234	TID:  5678	INFO    	(eax::components::gameLocalServices::GlsComponent::Impl::handleGameConnectionChange)	[GLS] Game SDK connection changed: sdkName:[OriginSDK] connected[true] id[Origin.OFR.50.0003112]
+     5	[2026-01-10T20:05:00.000Z]	PID:  1234	TID:  5678	INFO    	(eax::ContentHandlers::requestLicense)	Requesting license for offer [Origin.OFR.50.0009999], contentId [1999999]
+     6	[2026-01-10T20:05:05.000Z]	PID:  1234	TID:  5678	INFO    	(eax::components::gameLocalServices::GlsComponent::Impl::handleGameConnectionChange)	[GLS] Game SDK connection changed: sdkName:[OriginSDK] connected[true] id[Origin.OFR.50.0009999]
+     7	[2026-01-10T20:06:00.000Z]	PID:  1234	TID:  5678	INFO    	(eax::services::telemetry::TelemetryManagerV2::processEvent)	Telemetry Event [title_launch]: [{"license":"yes","contentId":"16124549","userId":"TELEMETRYUSER"}]
+     8	[2026-01-10T20:06:01.000Z]	PID:  1234	TID:  5678	ERROR   	(eax::PresenceSystem::setPresence::<lambda_1>::operator ())	[SocialSDK] onUpdatePresence error: code[21] license 16124549 PRESENCEUSER
+     9	[2026-01-10T21:00:00.000Z]	PID:  1234	TID:  5678	INFO    	(eax::ContentHandlers::requestLicense)	Requesting license for offer [Origin.OFR.50.0004097], contentId [16124549]
+    10	[2026-01-10T21:00:00.010Z]	PID:  1234	TID:  5678	INFO    	(eax::services::LicenseManager::requestLicense)	Requesting license: requestSource[Origin SDK], slug[star-wars-squadrons], contentId[16124549].
+    11	[2026-01-10T21:00:00.500Z]	PID:  1234	TID:  5678	WARN    	(eax::services::drm::checkLicenseData)	Failed to get license data, contentId[16124549], error[Entitlement not found]
+    12	[2026-01-10T21:00:01.000Z]	PID:  1234	TID:  5678	ERROR   	(eax::services::LicenseManager::onResponse)	License denied by the server
+    13	[2026-01-10T21:00:01.200Z]	PID:  1234	TID:  5678	WARN    	(SPA)	[JS:1] [https://signin.example/login?launch=1&state=URLSTATEVALUE] An error occurred
+    14	[2026-01-10T21:00:01.300Z]	PID:  1234	TID:  5678	WARN    	(eax::services::cefQtUtils::CefQmlItem::setUrl)	setUrl called before browser is initialized, deferring URL: []
+    15	[2026-01-10T21:00:01.400Z]	PID:  1234	TID:  5678	ERROR   	(eax::apps::DesktopComponent::Impl::handleMessage)	Reconcile system config failed.
+    16	[2026-01-10T21:30:00.000Z]	PID:  1234	TID:  5678	ERROR   	(eax::services::LicenseManager::onResponse)	License denied by the server, much later
+    17	[2026-01-10T22:00:00.000Z]	PID:  1234	TID:  5678	INFO    	(eax::services::LicenseManager::requestLicense)	Requesting license: slug[star-wars-squadrons], contentId[16124549], account[someone@example.com]
+    18	[2026-01-10T22:00:05.000Z]	PID:  1234	TID:  5678	INFO    	(eax::services::LicenseManager::storeLicense)	License stored for contentId[16124549], ticket[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop0123456789]
