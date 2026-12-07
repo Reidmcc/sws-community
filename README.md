@@ -189,7 +189,8 @@ player_capital_shields=1
 ```
 
 **Values** are written into the game's loaded data at runtime: every number in a ship's movement, shield, hull,
-laser, missile, explosion, weapon and power configs (reached through `mod/config_types.h`; keys like `field`, `field[i]`, `field.x`, `weaponfiring.laserregenpips[3].costpershot`). Asset and field names match the game's, lowercase:
+laser, missile, explosion, weapon and power configs (reached through `mod/config_types.h`; keys like `field`, `field[i]`, `field.x`, `weaponfiring.laserregenpips[3].costpershot`,
+`weapon.attributemodifier.axisturnratesfactor`). Asset and field names match the game's, lowercase:
 `starshipmovementconfig_xwing.afterburnermaxspeed=260`. Each launch writes `defaults.ini` beside the DLL with the
 values as the game loaded them, for every config it has seen (it keeps earlier launches' configs): the list of what
 can be changed, and the way back. **Engine, hull and shield components** are changeable too: each is a list of
@@ -210,6 +211,8 @@ the AI "creep" ships are left alone.
   auxiliaries, like a tractor beam on the TIE Defender, or take its own away. In any profile, a loadout slot holding an
   item the ship doesn't offer flies the ship's default instead of an empty slot.
 - [Match rules](docs/match-rules.md): morale, timers and scores for Fleet Battles and Dogfight.
+- [What a weapon does besides shooting](docs/weapon-effects.md): the rotary cannons' and beams' turn-rate penalty, beam
+  damage, the specialised weapons' own values, and the effect inputs and modifier sets.
 - [Limits](docs/limits.md): the range each value may take, and what happens outside it.
 - [Profiles and the fingerprint](docs/profiles.md): why everyone needs the same profile, and the ones a release ships.
 - [Networking and Tailscale](docs/networking.md): why the players need a network path, what sharing your PC gives

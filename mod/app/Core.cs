@@ -78,7 +78,9 @@ namespace SwsSettings
             "turretfirepatternsettingsasset",   // capital ships and turrets (tools/gen_limits.py CAPITAL)
             "materialgrid",   // laser and ion damage against capital ships
             "shipscale",   // a starfighter's size (one per ship: shipscale_<ship>.scale)
-            "incomschematicattributesconfig" };   // match rules: Fleet Battles' morale per kill, phase sizes, timers; Dogfight's
+            "incomschematicattributesconfig",   // match rules: Fleet Battles' morale per kill, phase sizes, timers; Dogfight's
+            // modifier sets and affector inputs that are assets of their own (the game spells some of the sets "...confg_")
+            "starshipattributemodifiersconf", "applyaffectorinput" };
 
         public static Limits Load(string dir)
         {
@@ -526,6 +528,8 @@ namespace SwsSettings
             if (asset.StartsWith("shipscale_")) return "Size";
             if (asset == "incomschematicattributesconfig_fleetbattle") return "Fleet Battles";
             if (asset == "incomschematicattributesconfig_dogfight") return "Dogfight";
+            if (asset.StartsWith("starshipattributemodifiersconf")) return "Modifier sets";
+            if (asset.StartsWith("applyaffectorinput")) return "Effect inputs";
             return "Other";
         }
         public static readonly string[] SystemOrder = { "Fleet Battles", "Dogfight", "Size", "Movement", "Power", "Shields", "Hull", "Primary weapons",

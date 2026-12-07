@@ -77,7 +77,8 @@ Double-click sws_settings.exe for everything below without editing files:
   shields by ship type. docs/creep.md on the project page explains each.
 - Profile and values: pick, make, copy, rename, import or delete profiles; and change
   any of the game's values (speeds, shields, hull, weapons, components...) for every ship, each with its default and the
-  range it's allowed. Hover over a value to see what it does. Reset one value or all of them to default. The
+  range it's allowed. Under each weapon, the Weapon group has what it does besides shooting, such as the rotary
+  cannons' and beams' turn-rate penalty (docs/weapon-effects.md on the project page). Hover over a value to see what it does. Reset one value or all of them to default. The
   fingerprint at the top must match everyone else's.
   Each ship's Size makes it smaller or bigger, model and hitbox together (0.5 to 1.5). docs/ship-size.md on the
   project page lists the sizes closest to canon.

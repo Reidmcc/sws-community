@@ -12,7 +12,7 @@ Limits (issue #11) keep every value inside a range the game can take. `limits.in
   - angles at most 180.
   
   The passive damage's stop ratio may reach 1, which turns the passive damage off.
-- **Components** are percentages: up to 5× the highest stock percentage, down to −0.9, so a value never drops below 10% of the base.
+- **Components** are percentages: up to 5× the highest stock percentage, down to −0.9, so a value never drops below 10% of the base. The modifiers a weapon applies while it fires, and the modifier sets, follow the same rule ([weapon-effects.md](weapon-effects.md)).
 - **Locked:** power levels, and fields the game always ships as 0.
 
 ## Out-of-range values

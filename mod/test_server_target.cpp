@@ -494,6 +494,57 @@ int main() {
     { uint32_t ids[1] = { 0x77770001 }; float vals[1] = { 0.1333f }; *(uint64_t*)(weapon + 0x40) = (uint64_t)fake_reglist(1, ids, vals); }
     uint8_t* ilist = fake_alloc(16 + 8); *(uint32_t*)(ilist + 12) = 1; *(uint32_t*)(ilist + 16) = 0x66660001; *(int32_t*)(ilist + 20) = 3;
     *(uint64_t*)(weapon + 0x48) = (uint64_t)(ilist + 16);
+    // The other half of a weapon (2026-12-07): StarshipWeaponConfig.Weapon (+0x68), a StarshipWeaponData or a subclass.
+    // The X-wing laser's: an AttributeModifier list (+0x40) with a modifier of a class the engine doesn't read, a Float
+    // modifier on the turn rate and a Vec3 modifier on the drift turn rate (ClassInfo 0x144ab43a0, three floats at +0x30);
+    // two projectiles (+0x30, 144 bytes each, InheritWeaponSpeedAmount at +0x88); the "in charge" switch (+0x4e) on.
+    if (map(0x144a20000, 0x10000) != (void*)0x144a20000) { printf("FAIL  could not map the modifier-set type region\n"); return 1; }
+    *(uint16_t*)(0x144a05490 + 0x48) = 620; *(uint16_t*)(0x144a05490 + 0x4a) = 649;   // StarshipWeaponData family
+    *(uint16_t*)(0x144a07ec0 + 0x48) = 630; *(uint16_t*)(0x144a07ec0 + 0x4a) = 630;   // BeamWeaponData
+    *(uint16_t*)(0x144a03040 + 0x48) = 640; *(uint16_t*)(0x144a03040 + 0x4a) = 645;   // ActivationWeaponData family
+    *(uint16_t*)(0x144adc3a0 + 0x48) = 970; *(uint16_t*)(0x144adc3a0 + 0x4a) = 970;   // ApplyAffectorInput (a root too)
+    *(uint16_t*)(0x144a23ec0 + 0x48) = 980; *(uint16_t*)(0x144a23ec0 + 0x4a) = 980;   // StarshipAttributeModifiersConfig
+    auto fakeMod = [](uint64_t cls, const char* attr) { uint8_t* id = fake_alloc(0x40); *(const char**)(id + 0x18) = attr;
+        uint8_t* m = fake_alloc(0x40); *(uint64_t*)(m + 8) = cls; *(uint64_t*)(m + 0x18) = (uint64_t)id; return m; };
+    const char* kTurnAttr = "Game/Gameplay/Starships/Common/Attribute/Ids/Movement/AttributeId_AxisTurnRatesFactor";
+    const char* kDriftAttr = "Game/Gameplay/Starships/Common/Attribute/Ids/Movement/AttributeId_DriftAxisTurnRate";
+    uint8_t* whalf = fake_alloc(0x100); *(uint64_t*)(whalf + 8) = (uint64_t)fake_class(620);
+    uint8_t* wOdd = fakeMod(0x144a01700, kTurnAttr); *(float*)(wOdd + 0x30) = 123.0f;   // not a class the engine reads
+    uint8_t* wTurn = fakeMod(0x144a01760, kTurnAttr); *(float*)(wTurn + 0x30) = -0.6f;
+    uint8_t* wDrift = fakeMod(0x144ab43a0, kDriftAttr); for (int c = 0; c < 3; c++) *(float*)(wDrift + 0x30 + 4 * c) = -0.6f;
+    { uint8_t* a = fake_alloc(16 + 3 * 8) + 16; *(uint32_t*)(a - 4) = 3; ((uint8_t**)a)[0] = wOdd; ((uint8_t**)a)[1] = wTurn; ((uint8_t**)a)[2] = wDrift;
+      *(uint8_t**)(whalf + 0x40) = a; }
+    { uint8_t* pl = fake_alloc(16 + 2 * 144) + 16; *(uint32_t*)(pl - 4) = 2; *(float*)(pl + 0x88) = 0.0f; *(float*)(pl + 144 + 0x88) = 1.0f;
+      *(uint8_t**)(whalf + 0x30) = pl; }
+    whalf[0x4e] = 1; *(float*)(whalf + 0x48) = 2.0f;
+    *(uint64_t*)(weapon + 0x68) = (uint64_t)whalf;
+    // A tractor beam: its Weapon is an ActivationWeaponData, whose ApplyAffectorInputsOnTargets (+0xb8) lists a shared
+    // input first (an asset of its own, with a name: passed over under the weapon, a section of its own) and then the
+    // weapon's own, unnamed one. Both are instances of their partitions, as in the game.
+    uint8_t* tractor = fake_alloc(0x100); *(uint64_t*)(tractor + 8) = (uint64_t)fake_class(500);
+    *(const char**)(tractor + 0x18) = "Game/Gameplay/Starships/Uwing/Config/StarshipWeaponConfig_TractorBeam_Uwing";
+    uint8_t* thalf = fake_alloc(0x100); *(uint64_t*)(thalf + 8) = (uint64_t)fake_class(640); thalf[0xc0] = 1;
+    uint8_t* sharedIn = fake_alloc(0x40); *(uint64_t*)(sharedIn + 8) = 0x144adc3a0; *(float*)(sharedIn + 0x20) = 20.0f;
+    *(const char**)(sharedIn + 0x18) = "Game/Gameplay/Starships/Common/Config/ApplyAffectorInput_SensorScramble";
+    uint8_t* ownIn = fake_alloc(0x40); *(uint64_t*)(ownIn + 8) = 0x144adc3a0; *(const char**)(ownIn + 0x18) = "";
+    *(float*)(ownIn + 0x20) = 1.75f; ownIn[0x30] = 1;
+    { uint8_t* a = fake_alloc(16 + 2 * 8) + 16; *(uint32_t*)(a - 4) = 2; ((uint8_t**)a)[0] = sharedIn; ((uint8_t**)a)[1] = ownIn; *(uint8_t**)(thalf + 0xb8) = a; }
+    *(uint64_t*)(tractor + 0x68) = (uint64_t)thalf;
+    // A beam cannon: BeamWeaponData, its BeamParamsList (+0x78) one StarshipBeamParameters (ClassInfo 0x144addda0) whose
+    // StartDamageAttribute (+0x20) is registered in the root config's float list.
+    uint8_t* beam = fake_alloc(0x100); *(uint64_t*)(beam + 8) = (uint64_t)fake_class(500);
+    *(const char**)(beam + 0x18) = "Game/Gameplay/Starships/Ywing/Config/StarshipWeaponConfig_Beam_Reb_Ywing";
+    uint8_t* bhalf = fake_alloc(0x100); *(uint64_t*)(bhalf + 8) = (uint64_t)fake_class(630);
+    uint8_t* bparam = fake_alloc(0x80); *(uint64_t*)(bparam + 8) = 0x144addda0;
+    FakeAttr* beamDmg = fake_attr(0x5EED0BEA, 160.0f); *(uint64_t*)(bparam + 0x20) = (uint64_t)beamDmg;
+    { uint8_t* a = fake_alloc(16 + 8) + 16; *(uint32_t*)(a - 4) = 1; ((uint8_t**)a)[0] = bparam; *(uint8_t**)(bhalf + 0x78) = a; }
+    *(uint64_t*)(beam + 0x68) = (uint64_t)bhalf;
+    { uint32_t ids[1] = { 0x5EED0BEA }; float vals[1] = { 160.0f }; *(uint64_t*)(beam + 0x40) = (uint64_t)fake_reglist(1, ids, vals); }
+    // A modifier set that is an asset of its own (the Assault Shield's; the game spells it "...Confg_")
+    uint8_t* mset = fake_alloc(0x100); *(uint64_t*)(mset + 8) = (uint64_t)fake_class(980);
+    *(const char**)(mset + 0x18) = "Game/Gameplay/Starships/Common/Config/Tuning/StarshipAttributeModifiersConfg_AssaultShield_Maneuverability";
+    uint8_t* sTurn = fakeMod(0x144a01760, kTurnAttr); *(float*)(sTurn + 0x30) = -0.75f;
+    { uint8_t* a = fake_alloc(16 + 8) + 16; *(uint32_t*)(a - 4) = 1; ((uint8_t**)a)[0] = sTurn; *(uint8_t**)(mset + 0x60) = a; }
     uint8_t** insts1 = (uint8_t**)fake_alloc(64); insts1[0] = player.inst; insts1[1] = bot.inst; insts1[2] = other; insts1[3] = blast; insts1[4] = hull; insts1[5] = firePattern;
     // match rules (IncomSchematicAttributesConfig, ClassInfo 0x144adaea0): values only in its registration lists, 8-byte
     // entries {u32 attribute id, value at +4}: bool +0x38, float +0x40, int +0x48. Creep morale on offense (600676783) and
@@ -513,9 +564,10 @@ int main() {
     uint8_t* rAttrs = fake_alloc(16 + 2 * 8); *(uint32_t*)(rAttrs + 12) = 2; *(uint8_t**)(rAttrs + 16) = aDef; *(uint8_t**)(rAttrs + 24) = aOff;
     uint8_t* rHash = fake_alloc(16 + 2 * 4); *(uint32_t*)(rHash + 12) = 2; *(uint32_t*)(rHash + 16) = 419017642u; *(uint32_t*)(rHash + 20) = 2625382658u;
     *(uint64_t*)(rules + 0x60) = (uint64_t)(rAttrs + 16); *(uint64_t*)(rules + 0x68) = (uint64_t)(rHash + 16);
-    uint8_t** insts2 = (uint8_t**)fake_alloc(64); insts2[0] = creep.inst; insts2[1] = shield; insts2[2] = weapon; insts2[3] = sd.inst; insts2[4] = dot; insts2[5] = rules;
+    uint8_t** insts2 = (uint8_t**)fake_alloc(128); insts2[0] = creep.inst; insts2[1] = shield; insts2[2] = weapon; insts2[3] = sd.inst; insts2[4] = dot; insts2[5] = rules;
+    insts2[6] = tractor; insts2[7] = ownIn; insts2[8] = beam; insts2[9] = mset; insts2[10] = sharedIn;   // the weapon half's fakes
     uint8_t* part1 = fake_alloc(0x40); *(uint8_t***)(part1 + 0x20) = insts1; *(uint16_t*)(part1 + 0x28) = 6;
-    uint8_t* part2 = fake_alloc(0x40); *(uint8_t***)(part2 + 0x20) = insts2; *(uint16_t*)(part2 + 0x28) = 6;
+    uint8_t* part2 = fake_alloc(0x40); *(uint8_t***)(part2 + 0x20) = insts2; *(uint16_t*)(part2 + 0x28) = 11;
     uint8_t** parts = (uint8_t**)fake_alloc(64); parts[0] = part1; parts[1] = part2;
     uint8_t* domain = fake_alloc(0x200); InitializeCriticalSection((CRITICAL_SECTION*)(domain + 0x70));
     *(uint8_t***)(domain + 0x138) = parts; *(uint8_t***)(domain + 0x140) = parts + 2;
@@ -1363,9 +1415,33 @@ int main() {
     check(burst->value == 5 && *(int32_t*)(ilist + 20) == 5, "value engine: an integer attribute and its int list entry written");
     check(*(float*)(pips + 16 + 3 * 24 + 8) == 1.5f && *(float*)(pips + 16 + 2 * 24 + 8) == 3.5f && *(float*)(pips + 16 + 4 * 24 + 8) == 3.0f,
           "value engine: one member of one element of a value-type array written (subclass resolved)");
+    printf("      (weapon half: turn %g, unread %g, drift %g %g %g; own input %g, shared %g; beam %g list %g; set %g)\n",
+           *(float*)(wTurn + 0x30), *(float*)(wOdd + 0x30), *(float*)(wDrift + 0x30), *(float*)(wDrift + 0x34), *(float*)(wDrift + 0x38),
+           *(float*)(ownIn + 0x20), *(float*)(sharedIn + 0x20), beamDmg->value, *(float*)(*(uint64_t*)(beam + 0x40) + 4), *(float*)(sTurn + 0x30));
+    check(*(float*)(wTurn + 0x30) == -0.4f && *(float*)(wOdd + 0x30) == 123.0f,
+          "weapon half: a weapon's Float modifier written under its attribute's name; a modifier of a class the engine doesn't read left");
+    check(*(float*)(wDrift + 0x30) == -0.6f && *(float*)(wDrift + 0x34) == -0.4f && *(float*)(wDrift + 0x38) == -0.6f,
+          "weapon half: one axis of a weapon's Vec3 modifier written");
+    check(*(float*)(ownIn + 0x20) == 3.0f && *(float*)(sharedIn + 0x20) == 20.0f,
+          "weapon half: the weapon's own affector input written at its list index; the shared one, an asset of its own, left");
+    check(beamDmg->value == 200.0f && *(float*)(*(uint64_t*)(beam + 0x40) + 4) == 200.0f,
+          "weapon half: a beam parameter set's attribute and the root config's list entry written (the weapon data's subclass resolved)");
+    check(*(float*)(sTurn + 0x30) == -0.5f, "weapon half: a modifier set that is an asset of its own written");
     {
         static char buf[1 << 18]; memset(buf, 0, sizeof buf); FILE* f = nullptr; size_t n = 0;
         if (_wfopen_s(&f, defaultsPath, L"rb") == 0 && f) { n = fread(buf, 1, sizeof buf - 1, f); fclose(f); }
+        check(n && strstr(buf, "weapon.attributemodifier.axisturnratesfactor=-0.6") && !strstr(buf, "axisturnratesfactor[") &&
+              strstr(buf, "weapon.attributemodifier.driftaxisturnrate.x=-0.6") && strstr(buf, "weapon.attributemodifier.driftaxisturnrate.z=-0.6") &&
+              strstr(buf, "weapon.projectilelist[0].inheritweaponspeedamount=0") && strstr(buf, "weapon.projectilelist[1].inheritweaponspeedamount=1") &&
+              strstr(buf, "weapon.applyattributemodifiersincharge=1") && strstr(buf, "weapon.applyattributemodifiersinprefire=0") &&
+              strstr(buf, "weapon.showdeployedmissileinfopostdestructiontime=2") &&
+              strstr(buf, "[starshipweaponconfig_tractorbeam_uwing]") && strstr(buf, "weapon.applyaffectorinputsontargets[1].durationoverride=1.75") &&
+              strstr(buf, "weapon.applyaffectorinputsontargets[1].overrideaffectorduration=1") && !strstr(buf, "applyaffectorinputsontargets[0]") &&
+              strstr(buf, "weapon.removeaffectorsondeactivate=1") &&
+              strstr(buf, "[starshipweaponconfig_beam_reb_ywing]") && strstr(buf, "weapon.beamparamslist[0].startdamageattribute=160") &&
+              strstr(buf, "[applyaffectorinput_sensorscramble]") && strstr(buf, "\ndurationoverride=20") &&
+              strstr(buf, "[starshipattributemodifiersconfg_assaultshield_maneuverability]") && strstr(buf, "attributemodifiers.axisturnratesfactor=-0.75"),
+              "weapon half: defaults.ini has a weapon's modifiers, projectiles, switches, own affector inputs and beam parameters, and the shared assets as their own sections");
         check(n && strstr(buf, "[starshipmovementconfig_xwing]") && strstr(buf, "afterburnermaxspeed=240") &&
               strstr(buf, "maxspeeds[8]=145") && strstr(buf, "[starshipshielddata_xwing]") && strstr(buf, "maxshieldhealth=800") &&
               strstr(buf, "afterburneraxisturnrate.y=5") && strstr(buf, "weaponfiring.laserregenpips[3].costpershot=3.25") &&
@@ -1579,15 +1655,20 @@ int main() {
                                 "incomschematicattributesconfig_fleetbattle.towpointsgainedforcreepkillwhileonoffense=2;",
                                 "materialgrid.laserdamage.capitalhull=0.05;",
                                 "shipscale_tiefighter.scale=1.5;", "shipscale_ywing.scale=0.5;",
+                                "starshipattributemodifiersconfg_assaultshield_maneuverability.attributemodifiers.axisturnratesfactor=-0.5;",
                                 "starshiphealthdamagedata_ywing_ai_sp.maxhullhealth=900;",
                                 "starshipmovementconfig_stardestroyer.afterburnermaxspeed=400;",
                                 "starshipmovementconfig_xwing.afterburneraxisturnrate.y=7;",
                                 "starshipmovementconfig_xwing.afterburnermaxspeed=250;",
                                 "starshipmovementconfig_xwing.drifttransitiontime=5;", "starshipmovementconfig_xwing.maxspeeds[8]=150;",
                                 "starshipshielddata_xwing.maxshieldhealth=900;",
+                                "starshipweaponconfig_beam_reb_ywing.weapon.beamparamslist[0].startdamageattribute=200;",
+                                "starshipweaponconfig_las_reb_xwing.weapon.attributemodifier.axisturnratesfactor=-0.4;",
+                                "starshipweaponconfig_las_reb_xwing.weapon.attributemodifier.driftaxisturnrate.y=-0.4;",
                                 "starshipweaponconfig_las_reb_xwing.weaponfiring.burstfirenumshotsattribute=5;",
                                 "starshipweaponconfig_las_reb_xwing.weaponfiring.laserregenpips[3].costpershot=1.5;",
                                 "starshipweaponconfig_las_reb_xwing.weaponfiring.timebetweenautomaticshotsattribute=0.1;",
+                                "starshipweaponconfig_tractorbeam_uwing.weapon.applyaffectorinputsontargets[1].durationoverride=3;",
                                 "turretfirepatternsettingsasset_frontline.mindelaybetweenbursts=0.75;" };
         uint32_t h = 2166136261u;
         for (const char* c : canon) for (const char* q = c; *q; q++) { h ^= (uint8_t)*q; h *= 16777619u; }

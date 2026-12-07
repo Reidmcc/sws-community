@@ -41,6 +41,8 @@ GRID = ["materialgrid"]
 # match rules: Fleet Battles' and Dogfight's IncomSchematicAttributesConfig (morale per kill, phase sizes, timers),
 # their values in registration lists named by mod/schematic_attrs.h
 MATCH = ["incomschematicattributesconfig"]
+# modifier sets and affector inputs that are assets of their own (2026-12-07; the game spells some sets "...confg_")
+SETS = ["starshipattributemodifiersconf", "applyaffectorinput"]
 SCHEMATIC_H = os.path.join(PROJECT, "mod", "schematic_attrs.h")
 # capital ships and their turrets (each its own category; the same list is in sws_probe.cpp and app/Core.cs)
 CAPITAL = ["capitalshiphealthsettings", "damagesectionsettings", "capitalshipsubsystemsettings",
@@ -49,7 +51,7 @@ CAPITAL = ["capitalshiphealthsettings", "damagesectionsettings", "capitalshipsub
            "turrethealthsettings", "turretaimingsettings", "turrettargetcomputersettings",
            "turretfirepatternsettingsasset"]
 CATEGORIES = ["starshipmovementconfig", "starshipshielddata", "starshiphealthdamagedata", "starshippowermanagement",
-              "starshipweaponconfig", "bulletconfig", "missileconfig", "explosionconfig"] + COMPONENTS + CAPITAL + GRID + MATCH
+              "starshipweaponconfig", "bulletconfig", "missileconfig", "explosionconfig"] + COMPONENTS + CAPITAL + GRID + MATCH + SETS
 # Capital ships and turrets have their own movement, weapon, bullet, missile and explosion configs, of the same types
 # as the starfighters'. Pooled together, a Star Destroyer's turn torque would set the X-wing's ceiling, so those configs
 # are limited on their own: <type>_capital.<field>, and listed under [capital] for the DLL and the app.
@@ -143,9 +145,15 @@ def bool_fields():
     return set(re.findall(r'\{"([a-z0-9]+)", 0x[0-9a-f]+, (?:11|12), ', open(TYPES_H, encoding="utf-8").read())) | schematic_names(2)
 
 
+def is_modifier(key):
+    """an attribute modifier's value: a component's (its whole config is modifiers), or one in a weapon's or a modifier
+    set's list, whose key keeps the list's name"""
+    return key.startswith("starshipcustomconfig.") or ".attributemodifier." in key or ".attributemodifiers." in key
+
+
 def limit(key, vals, is_int):
-    # -1 is ammo's "unlimited" marker; on a component it is a real -100%, so components pool it like any value
-    sentinel = -1.0 in vals and not key.startswith("starshipcustomconfig.")
+    # -1 is ammo's "unlimited" marker; on a modifier it is a real -100%, so modifiers pool it like any value
+    sentinel = -1.0 in vals and not is_modifier(key)
     v = ([x for x in vals if x != -1.0] if sentinel else list(vals)) or [0.0]
     mn, mx = min(v), max(v)
     src = []
@@ -154,9 +162,11 @@ def limit(key, vals, is_int):
     src.append("5x highest stock" if mx > 0 else ("stock max 0" if mx == 0 else "0.1x nearest-zero stock"))
     src.append("0.1x lowest stock" if mn > 0 else ("stock has 0" if mn == 0 else "5x most negative stock"))
     name = key.rsplit(".", 1)[-1]
-    if key.startswith("starshipcustomconfig."):
+    if is_modifier(key):
         # components are percentage modifiers (0.3 = +30%). Pseudo, 2026-10-21: max 5x the highest stock percentage,
         # min -0.9, so the result never drops below 10% of the base; where the game ships lower (-1), that is allowed.
+        # The same rule for the modifiers a weapon applies while it fires (a chain gun's -0.5 on the turn rate: 0 takes
+        # the penalty away, -0.9 is the beams') and for the modifier sets.
         hi, lo = max(0.0, 5 * mx), min(-0.9, mn)
         src = ["5x highest stock %" if mx > 0 else "0 (stock never raises it)", "-0.9 (10% of base)" if mn >= -0.9 else "lowest stock %"]
     elif key.startswith("materialgrid."):

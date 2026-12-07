@@ -346,7 +346,9 @@ static const char* kLimitTypes[] = { "starshipmovementconfig", "starshipshieldda
     "turretfirepatternsettingsasset",   // capital ships and turrets (tools/gen_limits.py CAPITAL)
     "materialgrid",   // laser and ion damage against capital ships (grid_apply)
     "shipscale",   // a starfighter's size (model_scale_partition)
-    "incomschematicattributesconfig" };   // match rules: Fleet Battles' morale per kill, phase sizes, timers; Dogfight's
+    "incomschematicattributesconfig",   // match rules: Fleet Battles' morale per kill, phase sizes, timers; Dogfight's
+    // modifier sets and affector inputs that are assets of their own (the game spells some of the sets "...confg_")
+    "starshipattributemodifiersconf", "applyaffectorinput" };
 static void load_limits(const wchar_t* dir) {
     wchar_t li[MAX_PATH]; swprintf_s(li, L"%ls\\limits.ini", dir);
     if (GetFileAttributesW(li) == INVALID_FILE_ATTRIBUTES) { status("limits: %ls not found; values are NOT clamped", li); return; }
@@ -1539,6 +1541,18 @@ static void attr_name(uint64_t idObj, char* out, size_t cap) {
     for (; *s && k + 1 < cap; s++) if (isalnum((unsigned char)*s) || *s == '_') out[k++] = (char)tolower((unsigned char)*s);
     out[k] = 0;
 }
+// an attribute modifier's kind, by its class: 1 a Float or Int modifier (a float at +0x30), 3 a Vec3 modifier (three
+// floats at +0x30), 0 anything else (Bool and Vec4 modifiers are not exposed). The classes are found once, by name.
+static int ve_mod_kind(uint64_t mod) {
+    static const char* const nm[3] = { "IncomAttributeModifierFloat", "IncomAttributeModifierInt", "IncomAttributeModifierVec3" };
+    static int idx[3] = { -2, -2, -2 };
+    if (idx[0] == -2) for (int k = 2; k >= 0; k--) {
+        int found = -1; for (int t = 0; t < kVeTypeCount; t++) if (!strcmp(kVeTypes[t].name, nm[k])) found = t;
+        idx[k] = found; }
+    uint64_t ci = rd<uint64_t>(mod, 8); if (!ci) return 0;
+    for (int k = 0; k < 3; k++) if (idx[k] >= 0 && kVeTypes[idx[k]].classInfo && ci == G(kVeTypes[idx[k]].classInfo)) return k == 2 ? 3 : 1;
+    return 0;
+}
 static void ve_walk(uint64_t obj, int type, char* key, size_t cap, int depth, ve_fn fn, void* ctx) {
     if (!obj || depth > 5) return;
     const VeType& T = kVeTypes[type];
@@ -1602,22 +1616,42 @@ static void ve_walk(uint64_t obj, int type, char* key, size_t cap, int depth, ve
                 VeLeaf l{ key, arr + 8ull * j + 4, f.type == 1, 0, 0, 0, f.type == 2, also }; fn(ctx, l); key[m] = 0;
             }
             break; }
-        case 10: {   // a component's AttributeModifier list: each Float modifier, named by its attribute
-            key[n] = 0;
+        case 10: case 16: {   // an AttributeModifier list: each modifier, named by its attribute. A Float or Int modifier
+            // is one number at +0x30; a Vec3 modifier is three (.x .y .z): the chain guns' and beams' turn-rate penalty is
+            // a Float on axisturnratesfactor and a Vec3 on driftaxisturnrate. A component's keys (kind 10) carry no field
+            // name, "enginecustom_x.maxspeedsfactor": they are older and profiles use them. Everywhere else (16) the
+            // field's name stays, "weapon.attributemodifier.axisturnratesfactor".
+            if (f.kind == 10) key[n] = 0;
             uint64_t arr = rd<uint64_t>(a, 0); int cnt = arr ? (int)rd<uint32_t>(arr - 4, 0) : 0; if (cnt > 64) cnt = 0;
-            char names[64][64]; uint64_t mods[64];
+            char names[64][64]; uint64_t mods[64]; int mk[64];
             for (int j = 0; j < cnt; j++) {
-                mods[j] = rd<uint64_t>(arr, 8 * j); names[j][0] = 0;
-                if (mods[j] && rd<uint64_t>(mods[j], 8) == G(kVeTypes[f.type].classInfo)) attr_name(rd<uint64_t>(mods[j], 0x18), names[j], 64);
+                mods[j] = rd<uint64_t>(arr, 8 * j); names[j][0] = 0; mk[j] = mods[j] ? ve_mod_kind(mods[j]) : 0;
+                if (mk[j]) attr_name(rd<uint64_t>(mods[j], 0x18), names[j], 64);
             }
             for (int j = 0; j < cnt; j++) {
                 if (!names[j][0]) continue;
                 int total = 0, k = 0;
                 for (int q = 0; q < cnt; q++) if (!strcmp(names[q], names[j])) { if (q < j) k++; total++; }
                 size_t m = strlen(key);
-                if (m + strlen(names[j]) + 8 >= cap) continue;
+                if (m + strlen(names[j]) + 10 >= cap) continue;
                 if (total > 1) sprintf_s(key + m, cap - m, ".%s[%d]", names[j], k); else sprintf_s(key + m, cap - m, ".%s", names[j]);
-                VeLeaf l{ key, mods[j] + 0x30, false, 0, 0, 0 }; fn(ctx, l);
+                if (mk[j] == 3) for (int c = 0; c < 3; c++) { size_t m2 = strlen(key); sprintf_s(key + m2, cap - m2, ".%s", xyz[c]);
+                                    VeLeaf l{ key, mods[j] + 0x30 + 4 * c, false, 0, 0, 0 }; fn(ctx, l); key[m2] = 0; }
+                else { VeLeaf l{ key, mods[j] + 0x30, false, 0, 0, 0 }; fn(ctx, l); }
+                key[m] = 0;
+            }
+            break; }
+        case 14: case 15: {   // a list of pointers to objects of one class, each walked as "[i]": a beam's parameter sets
+            // (14), a weapon's affector inputs (15). An affector input can also be an asset of its own, shared between
+            // weapons: such an entry has an asset name (+0x18), is its own config with its own section, and is passed over
+            // here, so one weapon's profile value can't change another's. The index is the list's own, so it is stable.
+            uint64_t arr = rd<uint64_t>(a, 0); int cnt = arr ? (int)rd<uint32_t>(arr - 4, 0) : 0; if (cnt > 64) cnt = 0;
+            for (int j = 0; j < cnt; j++) {
+                uint64_t o = rd<uint64_t>(arr, 8 * j);
+                if (!o || rd<uint64_t>(o, 8) != G(kVeTypes[f.type].classInfo)) continue;
+                if (f.kind == 15 && safe_str(rd<uint64_t>(o, 0x18))[0]) continue;
+                size_t m = strlen(key); sprintf_s(key + m, cap - m, "[%d]", j);
+                ve_walk(o, f.type, key, cap, depth + 1, fn, ctx);
                 key[m] = 0;
             }
             break; }
