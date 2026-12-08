@@ -130,9 +130,58 @@ Log `server_20261207_195019`, profile Testing, the four values of `starshipweapo
   whose movement component sits beside it): the cannon fired for 4.3 s of the 12 s recorded. Peak pitch speed while
   firing 0.303 against 0.320 while not; peak yaw 0.362 against 0.370. With a -0.6 penalty in force, turning while
   firing would top out near 40% of the ship's rate.
-- That is one flight with no stock flight to set beside it: the first launch's record has no rotary cannon firing. It
-  fits the penalty being gone. A stock flight, firing while turning as hard as the ship will go, would make it a
-  measurement.
+- CORRECTED the same evening: that comparison shows nothing. Read at 0.1 s steps, the pilot held no hard turn while
+  firing in that flight (pitch never above 0.32 at any time, and it was reversing direction through the bursts), so a
+  penalty of 0 and one of -0.6 would look alike. Whether a changed penalty value changes the turn rate is still unflown.
+
+## Third and fourth launches (2026-12-07, 7:59 and 8:01 PM): stock values, the two Apply switches off and on
+
+Pseudo flew both in a B-wing with the rotary cannon. Logs `server_20261207_195955` (nothing on weapons changed) and
+`server_20261207_200159` (`applyattributemodifiersinprefire` and `...incharge` both 0 -> 1 on
+`starshipweaponconfigls_chaingun_bwing`). Pseudo: the first "behaved as expected"; in the second the penalty "stayed
+on, never speeding back up to non-firing rate".
+
+Read from the flight records at 0.1 s (the ammo output's PreFireDelayTime is the time remaining: 1.70 idle, counting
+down while the trigger is held):
+
+- **Stock.** Idle peak pitch speed 0.91. Through the 1.8 s wind-up the ship held 0.89 to 0.91: no penalty. From the
+  first shot the pitch speed eased down, 0.90, 0.88, 0.78, 0.68, 0.61, 0.56, 0.53 over 1.4 s, and in a second, longer
+  burst from 0.74 to 0.45 over 2.4 s, still falling slowly. So the penalty goes on with firing and the turn rate eases
+  toward the lower rate; it is not a step. (My first reading used one-second peaks, saw 0.85 "while firing", and
+  called it no penalty. Wrong: the peak of each second was the start of a decay.)
+- **Both switches on.** Idle peaks 0.85 pitch, 0.55 yaw before the first use. After it, pitch sat at 0.40 to 0.41 and
+  yaw at 0.28, and stayed there after firing stopped and the timer was back at 1.70.
+
+## How the game applies a weapon's modifiers (read in the code, 2026-12-07)
+
+A subagent traced it (its file: scratchpad `wh_apply_findings.md`); the four server handlers below I disassembled and
+read myself. A weapon keeps a listener on its firing object; the listener holds the attribute owner, the
+`StarshipWeaponData`, and an "applied" byte. Apply is 0x1415be820 (owner, id, data+0x40, owner+0x120); remove is
+0x1415be770.
+
+| Handler (server) | Runs when | Does |
+|---|---|---|
+| 0x141731380, pre-fire start | the pre-fire delay is above 0 AND `InPreFire` (+0x4d) AND nothing applied | applies |
+| 0x1417313d0, pre-fire end | the wind-up was cancelled AND something applied | removes |
+| 0x141731470, firing changed | `InCharge` (+0x4e) is 0 | applies on start, removes on stop |
+| 0x141731400, charging changed | `InCharge` is 1 | applies on start, removes on stop |
+
+So `InCharge` is a switch between two sources of the same on and off, not an extra. Stock rotary cannon (0, 0): on at
+the first shot, off at the last. Beam (1, 0): on at wind-up start, off when firing stops or the wind-up is cancelled.
+Charge cannon (0, 1): follows charging. Both on, on a weapon that never charges: applied at wind-up start, the wind-up
+completes (not cancelled, so no removal), firing start and stop are ignored, charging never happens: never removed.
+That is the fourth launch. From the subagent, not checked by me: the client handlers (0x1417234a0, 0x141723560,
+0x1417233a0, the end of 0x141722820) follow the same logic; only LaserChargeWeaponFiring raises "charging changed";
+the modifier's value is read from the data at apply time (so a changed value takes effect at the next apply).
+
+One thing it found that may matter more than the rest: before using the data's value, apply looks in a per-realm table
+(0x1441c8240 server, 0x1441c8248 client) keyed by the id, the attribute and the modifier's `ModifierIdentifier`, and a
+match replaces the value. What fills that table was not found. If it is filled from online data, it could be how the
+developers delivered their server-side balance changes, and it could be filled in a mod session too, since the game
+still signs in to EA. NOT KNOWN; it would decide whether a "current vanilla" profile needs those changes at all.
+
+`applyattributemodifiersincharge` is now locked in the limits (a weapon-kind switch). `...inprefire` stays open: with
+`InCharge` 0 its on and off are matched.
 
 ## Not known
 

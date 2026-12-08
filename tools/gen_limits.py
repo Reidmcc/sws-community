@@ -74,6 +74,14 @@ ZERO_FLOOR = {
 }
 # Fractions whose 5x rule stops short of 1, where 1 is a choice that means something (Pseudo, 2026-10-28, the same mode): the
 # passive damage stops once hull <= max x this ratio (0x1415b3110), so at 1 it never starts.
+# Yes/no fields that say what kind of weapon this is, not how strong it is: locked as the game ships them.
+# ApplyAttributeModifiersInCharge: when it is on, the weapon's modifiers go on and come off with CHARGING and its firing
+# start and stop are ignored (the handlers at 0x141731400 and 0x141731470). Only a charge weapon ever charges. On any
+# other weapon the modifiers are then never applied, or, with the wind-up switch on as well, applied at wind-up and never
+# removed: flown 2026-12-07 on the B-wing's rotary cannon, whose turn-rate penalty stayed on for the rest of the life.
+WEAPON_KIND_SWITCH = {
+    "applyattributemodifiersincharge": "a weapon-kind switch: locked (on only for charge weapons; elsewhere the weapon's modifiers are never applied or never removed)",
+}
 FULL_FRACTION = {
     "damageovertimesettings.targethealthratiotostopattribute": "1 (stops at full hull: no passive damage)",
 }
@@ -197,6 +205,8 @@ def limit(key, vals, is_int):
         locked = "input device: locked (Pseudo, 2026-10-21: changing how people's hardware drives the game would change the feel for no benefit)"
     elif POWER_LEVEL.search(name):
         locked = "power level: locked (Pseudo, PR #13: power management is too core to change)"
+    elif name in WEAPON_KIND_SWITCH:
+        locked = WEAPON_KIND_SWITCH[name]
     elif lo == hi == 0:
         locked = "every config ships 0: locked (Pseudo, PR #13: probably invariant for a reason)"
     return lo, hi, sentinel, locked or "; ".join(src), mn, mx, bool(locked)
@@ -219,8 +229,9 @@ def main():
     for key in sorted(pools):
         name = key.rsplit(".", 1)[-1]
         lo, hi, sentinel, src, mn, mx, lk = limit(key, pools[key], name in ints)
-        if name in bools:   # a yes/no switch: 0 or 1, whatever the stock configs ship
-            lo, hi, sentinel, src, lk = 0, 1, False, "yes/no: 0 = no, 1 = yes", False
+        if name in bools:   # a yes/no switch: 0 or 1, whatever the stock configs ship (a weapon-kind switch stays locked)
+            lk = name in WEAPON_KIND_SWITCH
+            lo, hi, sentinel, src = 0, 1, False, (WEAPON_KIND_SWITCH[name] if lk else "yes/no: 0 = no, 1 = yes")
         flags = ("i" if name in ints else "") + ("n" if sentinel else "") + ("x" if lk else "")
         locked += lk
         lines.append(f"{key}={lo:.9g},{hi:.9g},{flags}   ; {src}; stock {mn:.9g}..{mx:.9g} over {len(pools[key])}")

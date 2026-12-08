@@ -33,13 +33,24 @@ Stock values, read from the game's data:
 | B-wing lasers (plain and auto-aim) | -0.45 |
 | Beam cannons and the B-wing's ion beam | -0.9 |
 
-Two switches say when a weapon's modifiers apply besides while firing: `weapon.applyattributemodifiersinprefire`
-(during the wind-up; on for the beams) and `weapon.applyattributemodifiersincharge` (while charging; on for the charge
-cannons).
+### When the penalty applies
 
-The Y-wing and the TIE Bomber each have two sets of rotary cannon configs. The game uses the ones whose names start with
-`starshipweaponconfigls_`. The older `starshipweaponconfig_chaingun_ywing` and `_tiebomber` carry no penalty and aren't
-what the hangar equips.
+A weapon's modifiers go on when it starts firing and come off when it stops. For a rotary cannon that is after its
+wind-up: the ship turns freely while the barrels spin up, and from the first shot it eases down to the slower rate over
+a couple of seconds, then back up after the last shot.
+
+`weapon.applyattributemodifiersinprefire` moves the start earlier: on, the modifiers go on as the wind-up begins, and
+come off when firing stops or the wind-up is cancelled. It is on for the beam cannons and off for the rotary cannons.
+Turn it on for a rotary cannon to slow the ship during the spin-up as well.
+
+`weapon.applyattributemodifiersincharge` is locked. It says what kind of weapon this is: on, the modifiers follow
+charging and the weapon's firing is ignored. Only charge cannons charge, and only they have it on. On any other weapon
+the modifiers would never apply, and with the wind-up switch on as well they go on and never come off (flown: a
+B-wing's rotary cannon kept its penalty for the rest of that life).
+
+The Y-wing and the TIE Bomber each have two sets of rotary cannon configs. The hangar's are the ones whose names start
+with `starshipweaponconfigls_`. The older `starshipweaponconfig_chaingun_ywing` and `_tiebomber` carry no penalty; only
+the ship's blueprint names them, as a default a loadout always replaces.
 
 ## The charge cannons
 
@@ -79,6 +90,15 @@ general rule in [limits.md](limits.md).
 
 ## What has been checked
 
-The values and their stock numbers are read from the game's data, and the stand-in test writes each kind through the
-mod's real code. As of 2026-12-07 nobody has flown a changed value from this half, and the tips for most of them come
-from their names alone; the app says so on those.
+The values and their stock numbers are read from the game's data, and a launch recorded the same 2,000 values from the
+running game. The stand-in test writes each kind through the mod's real code. When the modifiers go on and come off is
+read from the game's code and seen in flight records (2026-12-07, a B-wing's rotary cannon: free turning through the
+wind-up, then easing down while firing).
+
+Not yet shown in flight: that a changed penalty value changes the turn rate. The flight flown with the penalty at 0
+held no hard turn while firing, so it can't tell. The tips for most of the other values come from their names alone;
+the app says so on those.
+
+The settings app lists six weapon configs only with "AI, single-player and unused configs" ticked: the default weapon
+a ship's blueprint names for a slot, which a loadout always replaces (the B-wing's plain "Lasers", a second rotary
+cannon on the Y-wing and TIE Bomber, and one each on the TIE Defender, U-wing and X-wing).
