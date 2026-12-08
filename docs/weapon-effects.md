@@ -95,8 +95,15 @@ uses a modifier's value, it looks the modifier up in that table, and a match rep
 gets an `overrides:` line for the server's table and the client's whenever their contents change, and one line per
 entry: the id it is filed under, the attribute's identifier, the modifier's identifier and the value. It only reads.
 
-What fills the table isn't known. The developers' last balance changes never reached the game's files, and this table
-is one place they could arrive.
+The table is where the developers' last balance changes arrive: they never reached the game's files. One launch
+(2026-12-07) found 45 values in the server's table, the B-wing's turn-rate penalties among them at -0.4 and -0.3 where
+the files say -0.6 and -0.45. The client's table was empty in the same launch, and a match hosted by the mod followed
+the table for some of the 45 and the files for others. So for now, on the four B-wing primaries, a changed penalty
+may not be what the match uses.
+
+The same switch writes `overrides: filling:` lines: each table's own version number, whether the server owes the
+client a resend, and how much source data each side holds. They are there to find out why the client's table is
+empty.
 
 ## What has been checked
 

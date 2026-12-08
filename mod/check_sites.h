@@ -77,6 +77,8 @@ static const CheckSite kCheckSites[] = {
     { 0x1412df8a0ull, 0xeed57292u, 0x845461eb896b3d01ull, "error-event 0x1412df8a0" },
     { 0x1412e5e50ull, 0x6b26ec4du, 0xc23528b62baf2a33ull, "online-server-ctor 0x1412e5e50" },
     { 0x1415a0940ull, 0x73f407f9u, 0xac3716b6b35f9928ull, "" },
+    { 0x1415b9dc0ull, 0xf90b1e12u, 0x2e34f3b9cfcfb385ull, "" },
+    { 0x1415bcec0ull, 0xfcbfb696u, 0x255169a953b1eb7aull, "" },
     { 0x1415be848ull, 0xf046dcf5u, 0xe993008aca3811baull, "" },
     { 0x1415bea40ull, 0x5a8911dau, 0x80dbb488a5bd778bull, "" },
     { 0x1415f3a83ull, 0x2741bdf3u, 0xdb21071cbea5ef82ull, "" },

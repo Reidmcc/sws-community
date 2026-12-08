@@ -1527,6 +1527,15 @@ int main() {
         { uint32_t m[2] = { 0x7C4A0001, 0x7C4A0002 }; float v[2] = { -0.4f, 1.5f }; floats(idA, 0xA77A0001, 2, m, v); }
         { uint32_t m[1] = { 0x7C4A0003 }; float v[1] = { 0.25f }; floats(idB, 0xA77A0002, 1, m, v); }
         *(uint64_t*)0x1441c8240 = (uint64_t)mgr;
+        // how the table is filled: its own number (+0xc), a resend owed to the client (+0x60) and the client's number
+        // (+0x68); and the server's source buffer, reached as the game's getter reaches it: [[[0x1441c5f28]]+8] is an
+        // object whose vtable slot 0x88 is the stock getter, so the source is at +0xe98, pointer +0x88 and size +0x90.
+        *(uint32_t*)(mgr + 0xc) = 0x5A5A0001; mgr[0x60] = 1; *(uint32_t*)(mgr + 0x68) = 0x5A5A0002;
+        uint8_t* g = fake_alloc(0x40); uint8_t* a = fake_alloc(0x40); uint8_t* b = fake_alloc(0x1000); uint8_t* vt = fake_alloc(0x100);
+        static uint8_t blob[7] = { 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70 };
+        *(uint8_t**)b = vt; *(uint8_t**)(a + 8) = b; *(uint8_t**)g = a;
+        *(uint8_t**)(b + 0xe98 + 0x88) = blob; *(uint32_t*)(b + 0xe98 + 0x90) = sizeof blob;
+        *(uint64_t*)0x1441c5f28 = (uint64_t)g;
     }
     static uint8_t gameObj[0x100] = {}, rankData[0x40] = {};
     static uint32_t ranks[6] = { 5, 0, 2, 14, 24, 34 };   // EASTL array: the count sits just before the first entry

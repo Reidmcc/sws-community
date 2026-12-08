@@ -74,6 +74,12 @@ if [ -n "$LOG" ] && grep -q "overrides: the server override table ([0-9a-f]*) is
    && grep -q "overrides: the game has no client override table" "$LOG"; then
     echo "PASS  override_log wrote the game's override table: both ids, each pair, and the empty client table"
 else echo "FAIL  override_log's lines missing or wrong"; grep "overrides:" "$LOG" 2>/dev/null | head -8; STATUS=1; fi
+# ... and how the table is filled: the table's own number, the resend it owes, the client's number, and the server's
+# source buffer (size and first bytes), reached the way the game's own getter reaches it. No such line for the client.
+if [ -n "$LOG" ] && grep -q "overrides: filling: the server table's state 0, its number 5a5a0001; a resend to the client is owed, the client's number 5a5a0002; its source data is 7 bytes, starting 10203040506070$" "$LOG" \
+   && ! grep -q "overrides: filling: the client" "$LOG"; then
+    echo "PASS  override_log wrote how the server's table is filled: its numbers and its source data"
+else echo "FAIL  override_log's filling line missing or wrong"; grep "overrides: filling" "$LOG" 2>/dev/null | head -4; STATUS=1; fi
 # Every config the mod recorded must be in a group the settings app's tree shows. A group missing from the tree's order
 # hides its configs without a word: the modifier sets and effect inputs were hidden that way on 2026-12-07.
 GRP=$( cd "$B" && ./sws_settings_test.exe "$(cygpath -w "$B")" --groups 2>&1 ); GRC=$?

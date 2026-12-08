@@ -3280,13 +3280,51 @@ static void override_log_scan() {
         if (lines > 400) status("overrides:   (%d more not written)", lines - 400);
     }
 }
+// How each realm's table comes to be filled, as far as it is read (2026-12-07): each table has a message handler at +0x50
+// (the server's 0x1415b9dc0, the client's 0x1415bcec0). On one message each takes a buffer from an object of its own and
+// parses it into the table: the server's from the object FUN_1412e42b0 returns ([[[0x1441c5f28]]+8], +0xe98 by the
+// stock getter in its vtable's slot 0x88, which this takes for granted: it only reads), pointer at +0x88 and size at
+// +0x90; the client's from [[[0x1441c5f20]]],
+// pointer at +0x5268 and size at +0x5270. A table also keeps a state word at +8 and a number of its own at +0xc, which the
+// client sends the server; the server keeps "a resend is owed" at +0x60 and the client's number at +0x68. In every launch
+// logged the client's table stayed empty while the server's held 45 values, in the unmodded game's solo matches too by
+// what the pilot saw. This writes those numbers and each side's buffer whenever one changes, to show which step is missing.
+static void override_fill_scan() {
+    static uint32_t last[2] = { 0xffffffffu, 0xffffffffu }; static int lines[2];
+    static const char* const realm[2] = { "server", "client" };
+    for (int r = 0; r < 2; r++) {
+        uint64_t mgr = rd<uint64_t>(G(0x1441c8240), 8 * r);
+        uint64_t ptr = 0; uint32_t size = 0; bool known = false;
+        if (r == 0) {
+            uint64_t b = rd<uint64_t>(rd<uint64_t>(rd<uint64_t>(G(0x1441c5f28), 0), 0), 8);
+            if (b) { known = true; ptr = rd<uint64_t>(b + 0xe98, 0x88); size = rd<uint32_t>(b + 0xe98, 0x90); }
+        } else {
+            uint64_t b = rd<uint64_t>(rd<uint64_t>(rd<uint64_t>(G(0x1441c5f20), 0), 0), 0);
+            if (b) { known = true; ptr = rd<uint64_t>(b, 0x5268); size = rd<uint32_t>(b, 0x5270); }
+        }
+        uint32_t state = mgr ? rd<uint32_t>(mgr, 8) : 0, own = mgr ? rd<uint32_t>(mgr, 0xc) : 0;
+        uint32_t owed = (mgr && r == 0) ? rd<uint8_t>(mgr, 0x60) : 0, theirs = (mgr && r == 0) ? rd<uint32_t>(mgr, 0x68) : 0;
+        uint32_t sig = 2166136261u; auto mix = [&](uint32_t v) { sig = (sig ^ v) * 16777619u; };
+        mix(mgr ? 1u : 0u); mix(state); mix(own); mix(owed); mix(theirs); mix(known); mix(ptr ? 1u : 0u); mix(size);
+        if (sig == last[r]) continue;
+        last[r] = sig;
+        if (!mgr || lines[r]++ >= 16) continue;
+        char head[80] = ""; int o = 0;
+        if (ptr && size) for (uint32_t i = 0; i < 24 && i < size; i++) o += sprintf_s(head + o, sizeof head - o, "%02x", rd<uint8_t>(ptr, i));
+        char more[96] = "";
+        if (r == 0) sprintf_s(more, "; a resend to the client is %s, the client's number %08x", owed ? "owed" : "not owed", theirs);
+        if (!known) status("overrides: filling: the %s table's state %u, its number %08x%s; its source data could not be reached", realm[r], state, own, more);
+        else status("overrides: filling: the %s table's state %u, its number %08x%s; its source data is %u bytes%s%s", realm[r], state, own, more,
+                    size, head[0] ? ", starting " : "", head);
+    }
+}
 static void autostart_tick();
 static void __fastcall h_gstick(uint64_t gs, uint64_t a2, uint64_t a3, uint64_t a4) {
     o_gstick(gs, a2, a3, a4);
     autostart_tick();
     { static ULONGLONG lastScan; ULONGLONG nowScan = GetTickCount64();
       if (nowScan - lastScan >= 2000) { lastScan = nowScan; value_engine_scan(); creep_scan(); creep_behaviour_scan(); creep_mode_scan();
-                                        if (g_overrideLog) override_log_scan(); } }
+                                        if (g_overrideLog) { override_log_scan(); override_fill_scan(); } } }
     creep_track();
     // phases: 0 waiting for the delay; 1 startup data loading; 2 game config loading; 3 spawned (or given up)
     static ULONGLONG first, phaseStart, lastNote; static int phase; static bool announced, pumping;
