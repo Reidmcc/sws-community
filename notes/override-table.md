@@ -13,7 +13,7 @@ none of them on a config below; log `server_20261207_205406`, into a match and o
 - 20:54:43: the server's table holds 27 ids and 45 values, still switched off. This is three seconds after EA's
   loadouts arrived (20:54:40) and as the local server began to listen.
 - 20:54:47: the server's table is in use, as the match's level starts. A client table exists, in use, empty.
-- 20:55:41: switched off again as the match ends; the 45 values stay.
+- 20:55:41: switched off again as the match ends; the 45 values stay. The client table was empty throughout.
 
 Where the 45 values come from was NOT found: the code that fills the table has not been read (the table object listens
 for two messages, hashed 0xa23a0e7c and 0x20fbc3ec). That it arrives from EA's services is an inference from the
@@ -84,15 +84,31 @@ is -0.6 to -0.4 and -0.45 to -0.3 here. So the disk holds the values from before
 
 A vec3 entry in the table is 32 bytes: the modifier id, eight bytes not read, three floats at +16.
 
-## The values are in force in a mod session (measured)
+## What a mod session actually plays with (measured; corrected the same evening)
 
-The flight recorder reads the ship's own outputs. In a launch with the profile 'Default' and no value overrides at all
-(`server_20261207_193448`, a B-wing), the player's ship reported `AfterburnerMaxSpeed` 210 and
-`CurrentMaxShieldHealth` 600 for the whole record. Disk says 200 and 400; the table says 210 and 600. Three later
-launches the same evening (profile 'Testing', nothing set on the B-wing's movement) report 210 as well.
+CORRECTION. This section first said "the values are in force in a mod session", on the strength of two outputs the
+recorder read from the server's copy of a B-wing (`AfterburnerMaxSpeed` 210, `CurrentMaxShieldHealth` 600, profile
+'Default', `server_20261207_193448`). Those outputs report what the server's side holds. They are not what the player
+gets. Pseudo flew a Defender an hour later and its missiles launched with 6, not the table's 4; two launches then
+showed a split:
 
-So a host's match is already played with these 45 values, as long as the table arrives. One flight, two outputs; the
-other 43 were not measured.
+- **Defender, profile 'Default', no overrides (`server_20261207_210721`).** Both missile weapons report `MaxAmmo` 4
+  on the server from the first sample. `CurrentAmmo` is 4 in the first sample and 6 a tenth of a second later, then 5
+  after the first shot. So the ship flies with six where the server's own maximum says four.
+- **B-wing, profile setting `afterburnermaxspeed` 300, `maxshieldhealth` 20, `initialshieldhealth` 10
+  (`server_20261207_211034`).** Shields: 300 a side at spawn and a maximum of 600 for the whole record, the table's
+  numbers; the profile's 20 and 10 appear nowhere. Boost: `AfterburnerMaxSpeed`, `TargetSpeed` and `CurrentMaxSpeed`
+  all report 210 while boosting, and `CurrentSpeed` climbs to 299.9 and holds there: the profile's 300.
+
+So in one session some things follow the table (shield health), some follow the config's data, which is the disk's
+value or the profile's (boost speed, how many missiles the ship has), and the server reports the table's number even
+where the ship does otherwise.
+
+The likely reason, part read and part guessed. Read: there are two tables, one a realm, and in every launch logged
+the client's was in use during the match and EMPTY while the server's held the 45 values. Guessed: movement and the
+missile count are decided on the client's side and shields on the server's, so each follows its own realm's table.
+The 2026-10-21 record fits the same guess (the server takes its own 0.07 off the charge, then takes over the
+client's state, which had charged the profile's 0.15), and that fit is not evidence.
 
 ## How the game applies it (read in the code)
 
@@ -106,35 +122,46 @@ other 43 were not measured.
 - **Modifiers.** FUN_1415be820, as in `notes/weapon-data.md`: a match on (identifier, attribute, modifier id)
   replaces the modifier's value at the moment it is applied.
 
-So in both cases the table is consulted AFTER the config's own data is read, and it wins.
+So within one realm the table is consulted after the config's own data is read, and it wins there.
 
-## What that means for the mod (by the code; not yet shown in flight)
+## How the tables are filled (read in the code, partly)
 
-The value engine writes a profile's values into the config's data. For these 27 configs' 45 values the game then
-replaces what it read with the table's value. If that is the whole story:
+Each table has a message handler at +0x50 (server 0x1415b9dc0, client 0x1415bcec0).
 
-- A profile's value on one of these 45 is not what the match is played with.
-- The settings app shows the disk's value as the game's own for them, and the match uses another.
-- The four B-wing weapons' new "Turn Rate While Firing" rows do nothing while the table is in use. The Y-wing's and
-  TIE Bomber's rotary cannons are not in the table, so a changed penalty should be tried on one of those.
+- Both act on a message (0x20fbc3ec, 0xf3c8d23c) whose byte +0x30 is set: each takes a pointer and a size from an
+  object of its own (server: the object FUN_1412e42b0 returns for `[0x1441c5f28]`, at +0x88 and +0x90; client:
+  `[[[0x1441c5f20]]]` at +0x5268 and +0x5270) and hands that buffer to a parser (the client's call is to
+  0x1415bae20, with the table). So each realm fills its table from its own copy of some downloaded data.
+- The client, on a message (0xc6e40ba0, 0x87a03ebb), sends the server a message (0x20fbc3ec, 0x848b4a1b) carrying
+  a number of its own (`[handler-0x44]`). The server compares it with its own; if they differ it stores the client's
+  number, sets a flag and a time five seconds ahead. What it does when that time comes was not read. It looks like a
+  version check between the two sides, with a resend when they disagree.
 
-One older record bears on it and does NOT settle it: on 2026-10-21 (`server_20261021_173533`, profile
-'Stress_xwing_movement', which sets the X-wing's `afterburneractivationcost` to 0.15; disk 0.05, table 0.07) each
-boost start took 0.07 off the afterburner charge and, two to four tenths of a second later, another 0.08. The total is
-the profile's number and the first step is the table's. What the two steps are is not known.
+Why the client's table stays empty in a mod session is NOT KNOWN. Nor is whether it is empty in the unmodded game's
+own solo matches, which the mod can't log.
 
-The test that would settle it: a profile that sets the B-wing's `afterburnermaxspeed` and `maxshieldhealth` to values
-that are neither the disk's nor the table's, one launch, and the recorder's two outputs.
+## What that means for the mod
+
+- The settings app shows the disk's value as the game's own for these 45, and a match uses a mix.
+- A profile's value on one of them takes where the client's side decides (boost speed did) and not where the
+  server's side decides (shield health did not).
+- The four B-wing weapons' "Turn Rate While Firing" rows: the server's table replaces the modifier's value when the
+  server applies it. Which side decides the turn rate was not measured. The Y-wing's and TIE Bomber's rotary cannons
+  are not in the table, so a changed penalty should be tried on one of those.
+- A hosted match is not current vanilla as it stands, and it is not the disk's balance either.
 
 ## Not known
 
-- What fills the table, and whether it would be there with EA's services unreachable or gone.
-- Whether a joiner's game needs it: the host's server table held the values and the host's client table was empty.
-- Whether the mod's writes or the table's win for the 37 plain values (above).
+- Why the client's table is empty, and whether the mod has any part in that.
+- Which of the 45 values each side decides. Three were seen: shield health (server), boost speed and missile count
+  (not the server).
+- What a joiner's game gets.
+- Whether the tables would fill with EA's services unreachable or gone.
 - The EA app's copy: not looked at.
 
 ## Tools
 
-`override_log=1` writes the table (see `docs/weapon-effects.md`). The decoding was done with throwaway scripts: an
+`override_log=1` writes the tables (see `docs/weapon-effects.md`). The decoding was done with throwaway scripts: an
 index of every config's `Identifier` and registered attribute values, the 294 attribute id assets by identifier, and
-the 1,141 modifiers by `ModifierIdentifier`.
+the 1,141 modifiers by `ModifierIdentifier`. The recorder's outputs used: movement (kind 1) words 1, 7, 8, 11;
+health (kind 2) words 7, 8, 9; ammo (kind 6) words 0, 1.
