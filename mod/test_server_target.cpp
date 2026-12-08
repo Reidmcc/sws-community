@@ -1511,6 +1511,23 @@ int main() {
     closesocket(sk);
     // the rank data the preset slots unlock by ([[0x1441c5f00]+0xf8]+0x30, IncomRankData.RanksOfStarshipPresets)
     if (map(0x1441c0000, 0x10000) != (void*)0x1441c0000) { printf("FAIL  could not map the game-settings region\n"); return 1; }
+    {   // override_log: the game's attribute-modifier override table, the server's at [0x1441c8240] (the client's slot, +8,
+        // stays empty). In use (+0x10); a tree at +0x20 (root at +0x30) of two ids, the second the first's left child; each
+        // id's value (node +0x28) is five trees 0x38 apart, and the float one (the second) holds one attribute with two
+        // {modifier identifier, value} pairs. The log must name both ids, both pairs and the empty client table.
+        auto node = [](uint32_t key) { uint8_t* n = fake_alloc(0x200); *(uint32_t*)(n + 0x20) = key; return n; };
+        auto floats = [&](uint8_t* idNode, uint32_t attr, int count, const uint32_t* mods, const float* vals) {
+            uint8_t* a = node(attr); uint8_t* v = fake_alloc(64);
+            for (int i = 0; i < count; i++) { *(uint32_t*)(v + 8 * i) = mods[i]; *(float*)(v + 8 * i + 4) = vals[i]; }
+            *(uint8_t**)(a + 0x28) = v; *(uint8_t**)(a + 0x30) = v + 8 * count;
+            *(uint8_t**)(idNode + 0x28 + 0x38 + 8 + 0x10) = a; };   // the float tree's root
+        uint8_t* mgr = fake_alloc(0x100); mgr[0x10] = 1;
+        uint8_t* idA = node(0x00C0FFEE); uint8_t* idB = node(0x00000B0B);
+        *(uint8_t**)(mgr + 0x30) = idA; *(uint8_t**)(idA + 8) = idB;
+        { uint32_t m[2] = { 0x7C4A0001, 0x7C4A0002 }; float v[2] = { -0.4f, 1.5f }; floats(idA, 0xA77A0001, 2, m, v); }
+        { uint32_t m[1] = { 0x7C4A0003 }; float v[1] = { 0.25f }; floats(idB, 0xA77A0002, 1, m, v); }
+        *(uint64_t*)0x1441c8240 = (uint64_t)mgr;
+    }
     static uint8_t gameObj[0x100] = {}, rankData[0x40] = {};
     static uint32_t ranks[6] = { 5, 0, 2, 14, 24, 34 };   // EASTL array: the count sits just before the first entry
     *(uint64_t*)0x1441c5f00 = (uint64_t)gameObj; *(uint64_t*)(gameObj + 0xf8) = (uint64_t)rankData; *(uint64_t*)(rankData + 0x30) = (uint64_t)(ranks + 1);

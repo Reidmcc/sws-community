@@ -180,6 +180,17 @@ match replaces the value. What fills that table was not found. If it is filled f
 developers delivered their server-side balance changes, and it could be filled in a mod session too, since the game
 still signs in to EA. NOT KNOWN; it would decide whether a "current vanilla" profile needs those changes at all.
 
+The table's layout, read by me from the lookup at 0x1415be848..0x1415bea40, and `override_log=1`, which writes it out
+(Pseudo, 2026-12-07: "Yes, add the log of the value-override table"):
+
+- `[0x1441c8240 + realm*8]` (EA 0x1442647c0, ten agreeing references); used only while its byte at +0x10 is set.
+- +0x20: the anchor of a red-black tree, root at anchor+0x10. A node: right child +0, left +8, u32 key +0x20, value
+  +0x28. The key is the id FUN_1415be820 is given, `[[[listener-0x10]+8]+0x20]`; what that id names isn't known.
+- A node's value: five trees 0x38 apart, in the order bool, float, int, vec3, vec4, each with its anchor at +8 (the
+  bool lookup uses +0x08/+0x18, the float one +0x40/+0x50), keyed by the attribute's identifier (`[AttributeId+0x20]`).
+- Each of those nodes: a vector (begin +0x28, end +0x30) of 8-byte pairs {u32 ModifierIdentifier, value at +4: a byte
+  for bool, a float for float}. The vec3 and vec4 entries' size wasn't read; the log writes their words as they are.
+
 `applyattributemodifiersincharge` is now locked in the limits (a weapon-kind switch). `...inprefire` stays open: with
 `InCharge` 0 its on and off are matched.
 

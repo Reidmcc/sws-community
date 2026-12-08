@@ -65,6 +65,15 @@ DLLFP=$( [ -n "$LOG" ] && grep -oE "profile: 'StandIn'.*fingerprint [0-9a-f]{8}"
 APPFP=$( cd "$B" && ./sws_settings_test.exe "$(cygpath -w "$B")" StandIn | grep -oE "fingerprint [0-9a-f]{8}" | grep -oE "[0-9a-f]{8}$" | head -1 )
 if [ -n "$DLLFP" ] && [ "$DLLFP" = "$APPFP" ]; then echo "PASS  the settings app and the DLL agree on the StandIn fingerprint ($APPFP)"
 else echo "FAIL  fingerprints differ: DLL '${DLLFP:-none}', settings app '${APPFP:-none}'"; STATUS=1; fi
+# override_log: the game's attribute-modifier override table, written out when its contents change. The stand-in's has two
+# ids (the second reached through a left child) and three float pairs; the client's slot is empty.
+if [ -n "$LOG" ] && grep -q "overrides: the server override table ([0-9a-f]*) is in use; 2 id(s), 2 attribute list(s)" "$LOG" \
+   && grep -q "overrides:   server id 00000b0b float attribute a77a0002 modifier 7c4a0003 = 0.25" "$LOG" \
+   && grep -q "overrides:   server id 00c0ffee float attribute a77a0001 modifier 7c4a0001 = -0.400000006" "$LOG" \
+   && grep -q "overrides:   server id 00c0ffee float attribute a77a0001 modifier 7c4a0002 = 1.5" "$LOG" \
+   && grep -q "overrides: the game has no client override table" "$LOG"; then
+    echo "PASS  override_log wrote the game's override table: both ids, each pair, and the empty client table"
+else echo "FAIL  override_log's lines missing or wrong"; grep "overrides:" "$LOG" 2>/dev/null | head -8; STATUS=1; fi
 # Every config the mod recorded must be in a group the settings app's tree shows. A group missing from the tree's order
 # hides its configs without a word: the modifier sets and effect inputs were hidden that way on 2026-12-07.
 GRP=$( cd "$B" && ./sws_settings_test.exe "$(cygpath -w "$B")" --groups 2>&1 ); GRC=$?

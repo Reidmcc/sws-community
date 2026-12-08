@@ -88,6 +88,16 @@ Modifiers follow the components' rule: down to -0.9, and up to 5 times the highe
 never raises the attribute. So a turn-rate penalty can be set anywhere from -0.9 to 0. Everything else follows the
 general rule in [limits.md](limits.md).
 
+## Diagnostics
+
+`override_log=1` under `[server]` in `server.ini` writes out the game's own table of modifier overrides. Before the game
+uses a modifier's value, it looks the modifier up in that table, and a match replaces the value from the data. The log
+gets an `overrides:` line for the server's table and the client's whenever their contents change, and one line per
+entry: the id it is filed under, the attribute's identifier, the modifier's identifier and the value. It only reads.
+
+What fills the table isn't known. The developers' last balance changes never reached the game's files, and this table
+is one place they could arrive.
+
 ## What has been checked
 
 The values and their stock numbers are read from the game's data, and a launch recorded the same 2,000 values from the

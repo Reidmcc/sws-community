@@ -242,6 +242,7 @@ struct CreepPhase { uint64_t squad, ctrl, shared, sharedF; uint64_t arr[3], arrF
 static CreepPhase g_creepPh[2];
 static bool g_creepLog;   // [server] creep_log: log the creep squadrons' target-score lookups (diagnostic)
 static bool g_fireLog;    // [server] fire_log: log, per bomber creep, how often the AI let it fire at its target and why not (h_fire)
+static bool g_overrideLog;   // [server] override_log: write out the game's own attribute-modifier override table (override_log_scan)
 static bool g_lockLog;    // [server] lock_log: log what the target-lock cone test reads, per weapon (h_lockcone; issue #50)
 static bool g_trackLog;   // [server] track_log: record each bomber creep's position and its target's, twice a second (creep_track)
 // 0 offense, 1 face-off (and transition, overtime), 2 defense, for a faction (0 Rebel, 1 Imperial) in a FrontlineIndex
@@ -822,6 +823,7 @@ static void read_server_ini() {
       g_trackLog = GetPrivateProfileIntW(L"server", L"track_log", 0, ini) != 0;
       g_fireLog = GetPrivateProfileIntW(L"server", L"fire_log", 0, ini) != 0;
       g_lockLog = GetPrivateProfileIntW(L"server", L"lock_log", 0, ini) != 0;
+      g_overrideLog = GetPrivateProfileIntW(L"server", L"override_log", 0, ini) != 0;
       g_loadoutLog = GetPrivateProfileIntW(L"server", L"loadout_log", 0, ini) != 0;
       g_localLoadouts = GetPrivateProfileIntW(L"server", L"local_loadouts", 1, ini) != 0;
       { wcscpy_s(g_ldPath, ini); wchar_t* s3 = wcsrchr(g_ldPath, L'\\'); if (s3) wcscpy_s(s3 + 1, MAX_PATH - (s3 + 1 - g_ldPath), L"loadouts.txt");
@@ -3209,12 +3211,82 @@ static void creep_behaviour_scan() {
     }
 }
 
+// override_log=1 ([server]): the game's own table of attribute-modifier overrides (2026-12-07). Before the game uses an
+// attribute modifier's value (a weapon's turn-rate penalty, a component's bonus), FUN_1415be820 looks the modifier up in a
+// per-realm table, [0x1441c8240 + realm*8] (0 the server's, 1 the client's), and a match replaces the data's value. What
+// fills the table isn't known; if it is the game's online data, it is how the last balance changes, which never reached
+// the files on disk, were delivered. This writes the table out, read only, whenever its contents change.
+// Layout, read from the lookup (0x1415be848..0x1415bea40): the table is used only while its byte at +0x10 is set; at
+// +0x20 the anchor of a red-black tree (root at anchor+0x10; a node's right child at +0, left at +8, its u32 key at +0x20,
+// its value at +0x28) keyed by the id FUN_1415be820 is given. A node's value is five more trees, 0x38 apart, one per
+// modifier class (bool, float, int, vec3, vec4; anchor at +8 of each), keyed by the attribute's identifier ([AttributeId
+// +0x20]); each of those nodes holds a vector (begin +0x28, end +0x30) of 8-byte pairs {u32 ModifierIdentifier, value}.
+template <class F> static void ov_tree(uint64_t anchor, F fn) {
+    uint64_t stack[64]; int sp = 0, seen = 0; uint64_t n = rd<uint64_t>(anchor, 0x10);
+    while ((n || sp) && seen < 4096) {
+        while (n && sp < 64) { stack[sp++] = n; n = rd<uint64_t>(n, 8); }
+        if (!sp) break;
+        n = stack[--sp]; seen++;
+        fn(n);
+        n = rd<uint64_t>(n, 0);
+    }
+}
+static void override_log_scan() {
+    static uint32_t last[2] = { 0xffffffffu, 0xffffffffu }; static int dumps[2];
+    static const char* const realm[2] = { "server", "client" };
+    static const char* const kind[5] = { "bool", "float", "int", "vec3", "vec4" };
+    for (int r = 0; r < 2; r++) {
+        uint64_t mgr = rd<uint64_t>(G(0x1441c8240), 8 * r);
+        uint32_t sig = 2166136261u; int ids = 0, lists = 0;
+        auto mix = [&](uint32_t v) { sig = (sig ^ v) * 16777619u; };
+        mix(mgr ? 1u : 0u);
+        if (mgr) {
+            mix(rd<uint8_t>(mgr, 0x10));
+            ov_tree(mgr + 0x20, [&](uint64_t n) {
+                ids++; mix(rd<uint32_t>(n, 0x20));
+                for (int k = 0; k < 5; k++) ov_tree(n + 0x28 + 0x38ull * k + 8, [&](uint64_t a) {
+                    lists++; mix(rd<uint32_t>(a, 0x20));
+                    uint64_t b = rd<uint64_t>(a, 0x28), e = rd<uint64_t>(a, 0x30);
+                    if (e > b && e - b <= 4096) for (uint64_t p = b; p + 4 <= e; p += 4) mix(rd<uint32_t>(p, 0));
+                });
+            });
+        }
+        if (sig == last[r]) continue;
+        last[r] = sig;
+        if (dumps[r]++ >= 8) continue;
+        if (!mgr) { status("overrides: the game has no %s override table", realm[r]); continue; }
+        status("overrides: the %s override table (%llx) is %s; %d id(s), %d attribute list(s)", realm[r], mgr,
+               rd<uint8_t>(mgr, 0x10) ? "in use" : "switched off", ids, lists);
+        int lines = 0;
+        ov_tree(mgr + 0x20, [&](uint64_t n) {
+            uint32_t id = rd<uint32_t>(n, 0x20);
+            for (int k = 0; k < 5; k++) ov_tree(n + 0x28 + 0x38ull * k + 8, [&](uint64_t a) {
+                uint32_t attr = rd<uint32_t>(a, 0x20);
+                uint64_t b = rd<uint64_t>(a, 0x28), e = rd<uint64_t>(a, 0x30);
+                if (e <= b || e - b > 4096) return;
+                if (k <= 2) {   // 8-byte pairs: the modifier's identifier, then a byte (bool) or a float (float, int)
+                    for (uint64_t p = b; p + 8 <= e; p += 8) {
+                        if (lines++ >= 400) continue;
+                        if (k == 0) status("overrides:   %s id %08x bool attribute %08x modifier %08x = %d", realm[r], id, attr, rd<uint32_t>(p, 0), (int)rd<uint8_t>(p, 4));
+                        else status("overrides:   %s id %08x %s attribute %08x modifier %08x = %.9g", realm[r], id, kind[k], attr, rd<uint32_t>(p, 0), (double)rd<float>(p, 4));
+                    }
+                } else if (lines++ < 400) {   // a vector's entries: their size isn't read from code, so the words as they are
+                    char buf[200]; int o = 0;
+                    for (uint64_t p = b; p + 4 <= e && o < 180; p += 4) o += sprintf_s(buf + o, sizeof buf - o, " %08x", rd<uint32_t>(p, 0));
+                    status("overrides:   %s id %08x %s attribute %08x, %llu bytes:%s", realm[r], id, kind[k], attr, e - b, buf);
+                }
+            });
+        });
+        if (lines > 400) status("overrides:   (%d more not written)", lines - 400);
+    }
+}
 static void autostart_tick();
 static void __fastcall h_gstick(uint64_t gs, uint64_t a2, uint64_t a3, uint64_t a4) {
     o_gstick(gs, a2, a3, a4);
     autostart_tick();
     { static ULONGLONG lastScan; ULONGLONG nowScan = GetTickCount64();
-      if (nowScan - lastScan >= 2000) { lastScan = nowScan; value_engine_scan(); creep_scan(); creep_behaviour_scan(); creep_mode_scan(); } }
+      if (nowScan - lastScan >= 2000) { lastScan = nowScan; value_engine_scan(); creep_scan(); creep_behaviour_scan(); creep_mode_scan();
+                                        if (g_overrideLog) override_log_scan(); } }
     creep_track();
     // phases: 0 waiting for the delay; 1 startup data loading; 2 game config loading; 3 spawned (or given up)
     static ULONGLONG first, phaseStart, lastNote; static int phase; static bool announced, pumping;
