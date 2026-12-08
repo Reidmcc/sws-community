@@ -98,8 +98,9 @@ entry: the id it is filed under, the attribute's identifier, the modifier's iden
 The table is where the developers' last balance changes arrive: they never reached the game's files. One launch
 (2026-12-07) found 45 values in the server's table, the B-wing's turn-rate penalties among them at -0.4 and -0.3 where
 the files say -0.6 and -0.45. The client's table was empty in the same launch, and a match hosted by the mod followed
-the table for some of the 45 and the files for others. So for now, on the four B-wing primaries, a changed penalty
-may not be what the match uses.
+the table for some of the 45 and the files for others. The mod now applies those 45 values itself and keeps the game's
+table equal to the data, so a penalty changed in a profile is what both halves of the game use
+([live-balance.md](live-balance.md)). That is tested on the stand-in and not yet flown.
 
 The same switch writes `overrides: filling:` lines: each table's own version number, whether the server owes the
 client a resend, and how much source data each side holds. They are there to find out why the client's table is

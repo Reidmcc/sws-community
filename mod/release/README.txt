@@ -90,7 +90,9 @@ Or by hand (server.ini, open it in Notepad):
 - JOIN: put the host's address after "join=", for example  join=100.101.102.103
 - PROFILE: "profile=" picks the rules, fixes and values. Everyone in a match must use the same profile, or the host's game refuses
   the connection on purpose.
-    Default        the game as shipped
+    Default        the game as it is played today: no rules or fixes, and the live game's balance (see below)
+    Version 4.2 Base
+                   the same, with the balance in the game's files in place of the live one
     NoMultidrift   pinballing allowed, multidrifting removed
     AsIntended     both exploits removed
     Bomber Escort Fleet Battle
@@ -98,6 +100,11 @@ Or by hand (server.ini, open it in Notepad):
                    nothing to them, and the players fight to escort their own bombers and stop the enemy's. A
                    starting point to tune (creep damage, the bombers' hull, the packs).
   Profiles are files in the profiles folder; you can copy one and edit it, or use sws_settings.exe.
+- THE LIVE BALANCE: the game's last balance changes never reached its files. live_balance.ini holds them (45 values),
+  and the mod applies them under every profile: a value your profile sets wins. The settings app shows them as the
+  game's own values, with the files' value beside each. Don't edit the file: everyone in a match needs the same
+  one, so a player on v0.8.1 or earlier can't join a match on this version, or the other way round. Update together.
+  More: docs/live-balance.md on the project page.
 
 
 Playing

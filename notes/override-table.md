@@ -140,7 +140,7 @@ Each table has a message handler at +0x50 (server 0x1415b9dc0, client 0x1415bcec
 Why the client's table stays empty in a mod session is NOT KNOWN. Nor is whether it is empty in the unmodded game's
 own solo matches, which the mod can't log.
 
-## What that means for the mod
+## What that meant for the mod, through v0.8.1 (before the change described further down)
 
 - The settings app shows the disk's value as the game's own for these 45, and a match uses a mix.
 - A profile's value on one of them takes where the client's side decides (boost speed did) and not where the
@@ -150,9 +150,47 @@ own solo matches, which the mod can't log.
   are not in the table, so a changed penalty should be tried on one of those.
 - A hosted match is not current vanilla as it stands, and it is not the disk's balance either.
 
+## Two more facts (the same evening)
+
+- The unmodded game does the same. Pseudo flew a solo match against AI through Steam with no mod: the Defender
+  launched with 6 missiles. So the client half going without the table is the game's own behaviour when it hosts
+  locally, not something the mod causes.
+- A launch with the filling log (`server_20261207_214226`): the server's source data goes from 0 bytes to 12,318 bytes
+  about 20 s after load, and it is JSON, beginning `{"version": "9", "con`. Four seconds later the table holds the 45
+  values and its own number is 9; it owes the client a resend, the client's number being ffffffff, and by the next
+  look the resend is no longer owed. The client's table has number ffffffff, 0 bytes of source data, and stays empty.
+  So the server did go through its resend, and nothing arrived in the client's table. Why wasn't looked into: the
+  mod no longer depends on it.
+
+## What the mod does about it (built 2026-12-07; Pseudo: "the mod uses the table for the 45 values if they are not adjusted in the setting app, but if the user changes them in the settings app that should override the table values")
+
+- `live_balance.ini` (repo: `mod/release/`, shipped beside the DLL): the 45 values as 53 `asset.field=number` lines,
+  made from this log's dump and checked key by key against the recorded defaults. `load_live_balance` adds each one
+  the profile doesn't set to the override list, marked `base`. They are clamped and fingerprinted like the profile's.
+  `build_targets` gives a base value to the config it names and to no vs-AI bot; where a profile value's bot rule
+  already targets the same config and field, the base value is left out.
+- `table_sync`: the table's entries are overwritten in place with what the config data says, for both realms, on the
+  main loop's thread: when a config is written or turns up at a new address, when the table's root or number changes
+  (checked every tick), and every two seconds. A config is found by its `Identifier` (`cfg_by_id`, filled by
+  `process_config`), walked with the type table, and each leaf that the table lists is copied: an attribute leaf by
+  (attribute id, modifier id 0), a modifier's leaf by (attribute id, its `ModifierIdentifier`). Entry layouts from
+  0x1415bdaa0 on: bool {u32, byte +4}; float and int {u32, float +4} (the int tree's values are floats, converted with
+  cvttss2si on the way out); vec3 and vec4 32 bytes with the vector at +0x10.
+- The settings app overlays the file on the recorded defaults (`Defaults.Overlay`), shows `live  (files: x)`, and
+  merges it under the profile for the fingerprint (`Effective.Of`).
+- `tools/gen_limits.py` pools the file's values with the recorded ones, so no live value can fall outside a limit.
+  Four limits widen.
+- "Version 4.2 Base" (`mod/release/profiles/`): the same 53 keys at the files' values.
+- Cost: `Default` no longer has fingerprint 0, so this version and v0.8.1 don't connect to each other on any profile.
+
+Stand-in: the file's values under the profile's (one applied, one beaten by the profile, one left to a bot's rule,
+one axis of a Vec3 modifier), none passed to the bot, the fingerprint agreed with the app, and ten table values of
+five kinds brought to the data while two ids with no config are left. Four deliberate breaks, each failing it.
+NOT FLOWN.
+
 ## Not known
 
-- Why the client's table is empty, and whether the mod has any part in that.
+- Why the client's table is empty in a locally hosted match (the unmodded game's too, by one value seen).
 - Which of the 45 values each side decides. Three were seen: shield health (server), boost speed and missile count
   (not the server).
 - What a joiner's game gets.

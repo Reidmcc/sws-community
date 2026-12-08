@@ -1,6 +1,6 @@
 # Limits
 
-Limits (issue #11) keep every value inside a range the game can take. `limits.ini` beside the DLL gives each field a minimum and maximum. `tools/gen_limits.py` writes it from `defaults.ini`.
+Limits (issue #11) keep every value inside a range the game can take. `limits.ini` beside the DLL gives each field a minimum and maximum. `tools/gen_limits.py` writes it from `defaults.ini`, with [the live game's values](live-balance.md) counted as stock beside the files' own.
 
 ## The rule
 

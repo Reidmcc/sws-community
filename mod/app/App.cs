@@ -412,9 +412,9 @@ namespace SwsSettings
             }
             for (int f = 0; f < 2; f++) for (int k = 0; k < 4; k++) { ShowCreepDurability(f, k); }
             rulesProfile.Text = "Rules and fixes in profile " + profile.Name;
-            rulesNote.Text = profile.BuiltIn ? "Default is the game as shipped: every rule and fix off. Duplicate it on Profile and values to make your own." : "";
+            rulesNote.Text = profile.BuiltIn ? "Default is the game as it is played today: every rule and fix off. Duplicate it on Profile and values to make your own." : "";
             loading = false;
-            readOnlyNote.Text = profile.BuiltIn ? "Default is the game as shipped and can't be changed. Duplicate it to make your own profile."
+            readOnlyNote.Text = profile.BuiltIn ? "Default is the game as it is played today, with the balance changes that never reached its files, and can't be changed. Duplicate it to make your own profile."
                 : "Type in Your value to change a value; clear it, press Delete or click reset to go back to the default. Changes are saved as you go and apply at the next launch.";
             readOnlyNote.ForeColor = profile.BuiltIn ? Theme.Changed : Theme.Muted;
             Recompute();
@@ -422,7 +422,7 @@ namespace SwsSettings
         }
         void Recompute()
         {
-            effective = Effective.Of(profile, limits);
+            effective = Effective.Of(profile, limits, defaults.Live);
             string fp = Effective.Show(effective.Fingerprint);
             headerProfile.Text = "Profile: " + profile.Name;
             headerFp.Text = fp;
@@ -676,7 +676,9 @@ namespace SwsSettings
                     string range = !limits.Loaded ? "" : l == null ? "no limit" : l.Locked ? "locked"
                         : l.Source.StartsWith("yes/no") ? "0 = no, 1 = yes"
                         : Num.Show(l.Lo) + " to " + Num.Show(l.Hi) + (l.Neg1 ? " (or -1)" : "");
-                    int r = grid.Rows.Add(a, pretty, known ? Num.Show(stock) : "?", changed ? Num.Show(v) : "", range, changed ? "reset" : "");
+                    // a live-balance value is the game's own here; the value in the game's files is shown beside it
+                    double inFiles; string stockText = !known ? "?" : defaults.Files.TryGetValue(key, out inFiles) ? Num.Show(stock) + "  (files: " + Num.Show(inFiles) + ")" : Num.Show(stock);
+                    int r = grid.Rows.Add(a, pretty, stockText, changed ? Num.Show(v) : "", range, changed ? "reset" : "");
                     var row = grid.Rows[r]; row.Tag = key;
                     bool locked = profile.BuiltIn || (limits.Loaded && (l == null || l.Locked));
                     row.Cells["value"].ReadOnly = locked;

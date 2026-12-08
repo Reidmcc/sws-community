@@ -129,9 +129,38 @@ namespace SwsSettings
         }
     }
 
+    // live_balance.ini (the DLL's load_live_balance): the live game's balance, which never reached the game's files. Its
+    // [values] are applied under the profile's: a value the profile sets wins, every other one is the live game's. Both
+    // the fingerprint and the values list use it, so the app and the DLL have to read it alike.
+    static class LiveBalance
+    {
+        public static SortedDictionary<string, double> Load(string dir)
+        {
+            var d = new SortedDictionary<string, double>(StringComparer.Ordinal);
+            string file = Path.Combine(dir, "live_balance.ini");
+            if (File.Exists(file)) Profile.ReadValues(file, d);
+            return d;
+        }
+    }
+
     // defaults.ini (written by the DLL): [asset] field=stock value, for every config the mod has seen
     class Defaults
     {
+        // The live game's values (live_balance.ini). Where the mod has recorded the same field, the live value takes its
+        // place as the game's own, and the value in the game's files is kept in Files for the row to show beside it.
+        public SortedDictionary<string, double> Live = new SortedDictionary<string, double>(StringComparer.Ordinal);
+        public readonly Dictionary<string, double> Files = new Dictionary<string, double>(StringComparer.Ordinal);
+        void Overlay(string dir)
+        {
+            Live = LiveBalance.Load(dir);
+            foreach (var kv in Live)
+            {
+                int dot = kv.Key.IndexOf('.'); if (dot <= 0) continue;
+                SortedDictionary<string, double> f; double was;
+                if (!Assets.TryGetValue(kv.Key.Substring(0, dot), out f) || !f.TryGetValue(kv.Key.Substring(dot + 1), out was)) continue;
+                Files[kv.Key] = was; f[kv.Key.Substring(dot + 1)] = kv.Value;
+            }
+        }
         public readonly SortedDictionary<string, SortedDictionary<string, double>> Assets =
             new SortedDictionary<string, SortedDictionary<string, double>>(StringComparer.Ordinal);
         // each config's name as the game spells it ("; name=HullCustom_Chameleon_Xwing", written by the DLL)
@@ -151,7 +180,7 @@ namespace SwsSettings
         public static Defaults Load(string dir)
         {
             var d = new Defaults(); string file = Path.Combine(dir, "defaults.ini");
-            if (!File.Exists(file)) { d.AddShipScales(); return d; }
+            if (!File.Exists(file)) { d.AddShipScales(); d.Overlay(dir); return d; }
             SortedDictionary<string, double> cur = null; string section = null;
             foreach (var raw in File.ReadAllLines(file))
             {
@@ -163,6 +192,7 @@ namespace SwsSettings
                 if (cur != null && eq > 0 && Num.TryParse(line.Substring(eq + 1), out v)) cur[line.Substring(0, eq)] = v;
             }
             d.AddShipScales();
+            d.Overlay(dir);
             return d;
         }
         // fields in a readable order: alphabetical, with array indices in numeric order
@@ -341,6 +371,12 @@ namespace SwsSettings
             p.CreepCapDamage = Math.Max(0, Math.Min(100, Ini.GetInt(file, "creep", "capital_damage", 30)));
             p.CreepTorpMinLock = Math.Max(0, Math.Min(1000, Ini.GetInt(file, "creep", "torpedo_lock_min", 500)));
             p.CreepBomberCapOnly = Ini.GetInt(file, "creep", "bomber_capital_only", 0) != 0;
+            ReadValues(file, p.Values);
+            return p;
+        }
+        // a file's [values] as the DLL's read_values takes them: keys lowercased and without spaces, the last of a repeated key
+        public static void ReadValues(string file, SortedDictionary<string, double> into)
+        {
             foreach (var e in Ini.Section(file, "values"))
             {
                 int eq = e.IndexOf('=');
@@ -349,9 +385,8 @@ namespace SwsSettings
                 if (key.Length > 127) key = key.Substring(0, 127);
                 double v;
                 if (key.Length == 0 || !Num.TryParse(e.Substring(eq + 1), out v)) continue;
-                p.Values[key] = v;
+                into[key] = v;
             }
-            return p;
         }
         public void Save(string dir)
         {
@@ -401,10 +436,15 @@ namespace SwsSettings
         public readonly List<string> Notes = new List<string>();
         public uint Fingerprint;
 
-        public static Effective Of(Profile p, Limits limits)
+        public int LiveCount;   // how many of Values are the live game's (live_balance.ini), not the profile's
+        public static Effective Of(Profile p, Limits limits, SortedDictionary<string, double> live = null)
         {
             var e = new Effective();
-            foreach (var kv in p.Values)
+            // the live game's values under the profile's own (the DLL's load_live_balance): the profile's wins
+            var all = new SortedDictionary<string, double>(StringComparer.Ordinal);
+            if (live != null) foreach (var kv in live) if (!p.Values.ContainsKey(kv.Key)) { all[kv.Key] = kv.Value; e.LiveCount++; }
+            foreach (var kv in p.Values) all[kv.Key] = kv.Value;
+            foreach (var kv in all)
             {
                 int dot = kv.Key.IndexOf('.');
                 string asset = dot > 0 ? kv.Key.Substring(0, Math.Min(dot, 95)) : "";

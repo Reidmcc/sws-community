@@ -20,7 +20,7 @@ for f in sws_launch.exe sws_server_test.dll test_server_target.exe sws_settings_
 done
 mkdir -p "$OUT" "$B/profiles"
 SAVE="$OUT/saved"; mkdir -p "$SAVE"
-FILES="server.ini limits.ini defaults.ini unlock_ids.txt loadouts.txt"
+FILES="server.ini limits.ini defaults.ini unlock_ids.txt loadouts.txt live_balance.ini"
 for f in $FILES; do [ -f "$B/$f" ] && cp "$B/$f" "$SAVE/$f"; done
 rm -f "$B/loadouts.txt"   # the test starts with no saved loadouts
 restore() {
@@ -32,6 +32,7 @@ trap restore EXIT
 
 cp "$T/server_standin.ini" "$B/server.ini"
 cp "$T/limits_standin.ini" "$B/limits.ini"
+cp "$T/live_standin.ini" "$B/live_balance.ini"
 cp "$T/unlock_ids_standin.txt" "$B/unlock_ids.txt"
 cp "$T/StandIn.ini" "$B/profiles/StandIn.ini"
 START="$OUT/.start"; touch "$START"; sleep 1
@@ -67,13 +68,35 @@ if [ -n "$DLLFP" ] && [ "$DLLFP" = "$APPFP" ]; then echo "PASS  the settings app
 else echo "FAIL  fingerprints differ: DLL '${DLLFP:-none}', settings app '${APPFP:-none}'"; STATUS=1; fi
 # override_log: the game's attribute-modifier override table, written out when its contents change. The stand-in's has two
 # ids (the second reached through a left child) and three float pairs; the client's slot is empty.
-if [ -n "$LOG" ] && grep -q "overrides: the server override table ([0-9a-f]*) is in use; 2 id(s), 2 attribute list(s)" "$LOG" \
+if [ -n "$LOG" ] && grep -q "overrides: the server override table ([0-9a-f]*) is in use; 4 id(s), 8 attribute list(s)" "$LOG" \
    && grep -q "overrides:   server id 00000b0b float attribute a77a0002 modifier 7c4a0003 = 0.25" "$LOG" \
    && grep -q "overrides:   server id 00c0ffee float attribute a77a0001 modifier 7c4a0001 = -0.400000006" "$LOG" \
    && grep -q "overrides:   server id 00c0ffee float attribute a77a0001 modifier 7c4a0002 = 1.5" "$LOG" \
    && grep -q "overrides: the game has no client override table" "$LOG"; then
     echo "PASS  override_log wrote the game's override table: both ids, each pair, and the empty client table"
 else echo "FAIL  override_log's lines missing or wrong"; grep "overrides:" "$LOG" 2>/dev/null | head -8; STATUS=1; fi
+# The live balance: live_standin.ini's values under the profile's, and the game's table brought to the config data. The
+# table's entries for the two configs the stand-in has (ten values: plain float, int and Vec3, a Float and a Vec3
+# modifier) each held a number the data doesn't; the two ids with no config are left as they are (the lines above).
+LB=0
+live() { if [ -n "$LOG" ] && grep -qF -- "$1" "$LOG"; then :; else echo "      missing: $1"; LB=1; fi; }
+live "live balance: 3 value(s) from"
+live "live balance: starshipmovementconfig_xwingai_bot.afterburnermaxspeed is left to the profile"
+live "value starshipmovementconfig_xwing.afterburneraxisturnrate.x = 12 (the live game's value, live_balance.ini)"
+live "live balance: starshipmovementconfig_xwing.afterburnermaxspeed: the game's server table had 210; set to the config's 250"
+live "live balance: starshipmovementconfig_xwing.afterburneraxisturnrate.x: the game's server table had 1; set to the config's 12"
+live "live balance: starshipmovementconfig_xwing.afterburneraxisturnrate.y: the game's server table had 2; set to the config's 7"
+live "live balance: starshipmovementconfig_xwing.afterburneraxisturnrate.z: the game's server table had 3; set to the config's 90"
+live "live balance: starshipweaponconfig_las_reb_xwing.weaponfiring.timebetweenautomaticshotsattribute: the game's server table had 0.200000003; set to the config's 0.100000001"
+live "live balance: starshipweaponconfig_las_reb_xwing.weaponfiring.burstfirenumshotsattribute: the game's server table had 4; set to the config's 5"
+live "live balance: starshipweaponconfig_las_reb_xwing.weapon.attributemodifier.axisturnratesfactor: the game's server table had -0.899999976; set to the config's -0.400000006"
+live "live balance: starshipweaponconfig_las_reb_xwing.weapon.attributemodifier.driftaxisturnrate.x: the game's server table had -0.899999976; set to the config's -0.600000024"
+live "live balance: starshipweaponconfig_las_reb_xwing.weapon.attributemodifier.driftaxisturnrate.y: the game's server table had -0.899999976; set to the config's -0.400000006"
+live "live balance: starshipweaponconfig_las_reb_xwing.weapon.attributemodifier.driftaxisturnrate.z: the game's server table had -0.899999976; set to the config's -0.300000012"
+live "live balance: the game's server table: 4 config(s), 2 not loaded now; 10 value(s) set to the config data's, 0 already equal"
+if [ -n "$LOG" ] && grep -q "WRITE FAILED" "$LOG"; then echo "      a write failed"; LB=1; fi
+if [ $LB = 0 ]; then echo "PASS  live balance: the file's values under the profile's, and the game's table set to the config data (ten values of five kinds; two ids with no config left alone)"
+else echo "FAIL  live balance: lines missing or wrong"; grep "live balance:" "$LOG" 2>/dev/null | head -20; STATUS=1; fi
 # ... and how the table is filled: the table's own number, the resend it owes, the client's number, and the server's
 # source buffer (size and first bytes), reached the way the game's own getter reaches it. No such line for the client.
 if [ -n "$LOG" ] && grep -q "overrides: filling: the server table's state 0, its number 5a5a0001; a resend to the client is owed, the client's number 5a5a0002; its source data is 7 bytes, starting 10203040506070$" "$LOG" \

@@ -34,6 +34,7 @@ BUILD = os.path.join(PROJECT, "mod", "build")
 DEFAULTS = os.path.join(BUILD, "defaults.ini")
 TYPES_H = os.path.join(PROJECT, "mod", "config_types.h")
 OUT = os.path.join(BUILD, "limits.ini")
+LIVE = os.path.join(PROJECT, "mod", "release", "live_balance.ini")   # the live game's values: stock too
 
 COMPONENTS = ["enginecustom", "hullcustom", "shieldcustom"]   # engine / hull / shield components: one category
 # laser and ion damage against capital ships: multipliers on material-grid cells (the DLL's grid settings, stock 1)
@@ -121,6 +122,18 @@ def read_defaults():
                 cur[re.sub(r"\[\d+\]", "", k.strip())] = cur.get(re.sub(r"\[\d+\]", "", k.strip()), []) + [float(v)]
             except ValueError:
                 pass
+    # The live game's balance (mod/release/live_balance.ini; notes/override-table.md) is what the game is played with, so
+    # its values count as stock beside the files' own: a limit made from the files alone could shut a live value out.
+    if os.path.exists(LIVE):
+        for line in open(LIVE, encoding="utf-8"):
+            line = line.strip()
+            if "=" not in line or line.startswith(";") or line.startswith("["):
+                continue
+            k, v = line.split("=", 1)
+            asset, _, field = k.strip().lower().partition(".")
+            field = re.sub(r"\[\d+\]", "", field)
+            if asset in sections and field in sections[asset]:
+                sections[asset][field] = sections[asset][field] + [float(v)]
     pools, primaries, capital = {}, [], []
     for asset, fields in sections.items():
         c = category(asset, fields)

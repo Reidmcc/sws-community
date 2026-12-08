@@ -28,6 +28,8 @@ copy /y "%HERE%build\limits.ini" "%OUT%\" >nul || exit /b 1
 rem defaults.ini: every config recorded so far, so the settings app lists all values before a player's first launch
 if exist "%HERE%build\defaults.ini" copy /y "%HERE%build\defaults.ini" "%OUT%\" >nul
 copy /y "%HERE%release\server.ini" "%OUT%\" >nul || exit /b 1
+rem the live game's balance, applied under every profile (notes\override-table.md)
+copy /y "%HERE%release\live_balance.ini" "%OUT%\" >nul || exit /b 1
 copy /y "%HERE%release\README.txt" "%OUT%\" >nul || exit /b 1
 copy /y "%HERE%release\profiles\*.ini" "%OUT%\profiles\" >nul || exit /b 1
 copy /y "%HERE%..\LICENSE" "%OUT%\LICENSE.txt" >nul || exit /b 1

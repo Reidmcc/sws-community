@@ -72,9 +72,10 @@ namespace SwsSettings
             for (int i = 1; i < args.Length; i++)
             {
                 var p = Profile.Load(args[0], args[i]);
-                var e = Effective.Of(p, limits);
+                var live = LiveBalance.Load(args[0]);
+                var e = Effective.Of(p, limits, live);
                 Console.WriteLine(args[i] + ": rules pinball=" + (p.NoPinball ? 1 : 0) + " multidrift=" + (p.NoMultidrift ? 1 : 0) + ", " +
-                                  p.Values.Count + " value(s), " + e.Values.Count + " applied, fingerprint " + Effective.Show(e.Fingerprint));
+                                  p.Values.Count + " value(s), " + e.LiveCount + " live-balance value(s), " + e.Values.Count + " applied, fingerprint " + Effective.Show(e.Fingerprint));
                 foreach (var n in e.Notes) Console.WriteLine("   " + n);
             }
             return 0;

@@ -261,10 +261,13 @@ static uint8_t* g_creepPool;   // the creep's own target lists (creep_alloc), ma
 // "Default" is built in: no rules, no overrides, never read from disk. With no profile set, rules.ini is read as before
 // (missing = on), so older setups keep working. The fingerprint is FNV-1a over a canonical text of the rules and the
 // sorted, normalized overrides; it is mixed into the network protocol version (h_tinit), so players on different profiles
-// are refused at connect. Default rules with no overrides give fingerprint 0: the stock protocol.
+// are refused at connect. Default rules with no overrides give fingerprint 0: the stock protocol. Since 2026-12-07 the
+// overrides include live_balance.ini's values wherever the profile sets none (load_live_balance), so with that file in
+// place no profile has fingerprint 0, "Default" included, and this version doesn't connect to one without it.
 static void status(const char* fmt, ...);
-struct ValueOverride { char key[128]; double value; };
+struct ValueOverride { char key[128]; double value; bool base; };   // base: from live_balance.ini, not from the profile
 static ValueOverride* g_overrides; static int g_overrideCount;
+static int g_baseCount;   // how many of g_overrides are live_balance.ini's (the profile set none of those keys)
 static char g_profileName[64] = "(rules.ini)";
 static uint32_t g_profileFp;
 static uint32_t fnv1a(uint32_t h, const char* t) { for (; *t; t++) { h ^= (uint8_t)*t; h *= 16777619u; } return h; }
@@ -451,7 +454,7 @@ static const CreepDurability kCreepDurability[] = {
 static void add_override(const char* key, double v) {
     if (!g_overrides || g_overrideCount >= 1024) return;
     for (int i = 0; i < g_overrideCount; i++) if (!strcmp(g_overrides[i].key, key)) { g_overrides[i].value = v; return; }
-    ValueOverride& o = g_overrides[g_overrideCount++]; strcpy_s(o.key, key); o.value = v;
+    ValueOverride& o = g_overrides[g_overrideCount++]; strcpy_s(o.key, key); o.value = v; o.base = false;
 }
 static void creep_durability() {
     if (!g_creepOn) return;
@@ -470,6 +473,44 @@ static void creep_durability() {
                                   shields, shieldsSet ? "the profile's" : "the creep default");
         else status("creep: %s creep: hull %g (%s)", d.ship, hull, hullSet ? "the profile's" : "the creep default");
     }
+}
+// A file's [values] section into g_overrides: asset.field=number lines, keys lowercased and without spaces. The profile's
+// own (base false): a key given twice keeps its last value. live_balance.ini's (base true), read after the profile's: a
+// key the profile already set is left to the profile, and the rest are added marked as the live game's.
+static int read_values(const wchar_t* file, bool base) {
+    const DWORD cap = 65536; wchar_t* sec = (wchar_t*)calloc(cap, sizeof(wchar_t));
+    DWORD n = sec ? GetPrivateProfileSectionW(L"values", sec, cap, file) : 0;
+    if (!g_overrides) g_overrides = (ValueOverride*)calloc(1024, sizeof(ValueOverride));
+    int added = 0;
+    for (wchar_t* e = sec; g_overrides && n && *e && g_overrideCount < 1024; e += wcslen(e) + 1) {
+        wchar_t* eq = wcschr(e, L'=');
+        if (!eq || e[0] == L';' || e[0] == L'#') continue;
+        ValueOverride& o = g_overrides[g_overrideCount];
+        int k = 0;
+        for (wchar_t* c = e; c < eq && k < 127; c++) if (!iswspace(*c)) o.key[k++] = (char)towlower(*c);
+        o.key[k] = 0;
+        wchar_t* end = nullptr; o.value = wcstod(eq + 1, &end); o.base = base;
+        while (end && iswspace(*end)) end++;
+        if (!k || !end || end == eq + 1 || *end) { status("%s: ignoring '%ls' (expected asset.field=number)", base ? "live balance" : "profile", e); continue; }
+        bool dup = false;
+        for (int i = 0; i < g_overrideCount; i++) if (!strcmp(g_overrides[i].key, o.key)) { if (!base) g_overrides[i].value = o.value; dup = true; }
+        if (!dup) { g_overrideCount++; added++; }
+    }
+    free(sec);
+    return added;
+}
+// The live game's balance (2026-12-07). The developers' last balance passes never reached the game's files: they arrive
+// as data the game downloads, 45 values on 27 configs, and in a match the game hosts itself only its server half gets
+// them (notes/override-table.md). live_balance.ini beside the DLL holds those values as plain asset.field=number lines,
+// and they are applied under the profile: a value the profile sets wins, every other one is the live game's. They go
+// through the limits and into the fingerprint like the profile's own, so two players match only with the same file.
+// A profile that wants the files' values sets them ("Version 4.2 Base"). Without the file nothing is added.
+static void load_live_balance(const wchar_t* dir) {
+    wchar_t lf[MAX_PATH]; swprintf_s(lf, L"%ls\\live_balance.ini", dir);
+    if (GetFileAttributesW(lf) == INVALID_FILE_ATTRIBUTES) { status("live balance: %ls not found; the game's files' values stand where the profile sets none", lf); return; }
+    int own = g_overrideCount;
+    g_baseCount = read_values(lf, true);
+    status("live balance: %d value(s) from %ls under the profile's %d", g_baseCount, lf, own);
 }
 static wchar_t g_dllDir[MAX_PATH];
 static bool g_shipScaleOn;
@@ -541,33 +582,18 @@ static void load_profile(const wchar_t* dir) {
                 if (g_extraItems[s][0]) g_extraOn = true;
             }
             if ((g_creepAggressive || g_creepTorpedoes || g_creepBotHandling || g_extraOn) && !g_creepPool) g_creepPool = (uint8_t*)VirtualAlloc(nullptr, 1 << 20, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-            const DWORD cap = 65536; wchar_t* sec = (wchar_t*)calloc(cap, sizeof(wchar_t));
-            DWORD n = sec ? GetPrivateProfileSectionW(L"values", sec, cap, pf) : 0;
-            g_overrides = (ValueOverride*)calloc(1024, sizeof(ValueOverride));
-            for (wchar_t* e = sec; g_overrides && n && *e && g_overrideCount < 1024; e += wcslen(e) + 1) {
-                wchar_t* eq = wcschr(e, L'=');
-                if (!eq || e[0] == L';' || e[0] == L'#') continue;
-                ValueOverride& o = g_overrides[g_overrideCount];
-                int k = 0;
-                for (wchar_t* c = e; c < eq && k < 127; c++) if (!iswspace(*c)) o.key[k++] = (char)towlower(*c);
-                o.key[k] = 0;
-                wchar_t* end = nullptr; o.value = wcstod(eq + 1, &end);
-                while (end && iswspace(*end)) end++;
-                if (!k || !end || end == eq + 1 || *end) { status("profile: ignoring '%ls' (expected asset.field=number)", e); continue; }
-                bool dup = false;
-                for (int i = 0; i < g_overrideCount; i++) if (!strcmp(g_overrides[i].key, o.key)) { g_overrides[i].value = o.value; dup = true; }
-                if (!dup) g_overrideCount++;
-            }
-            free(sec);
+            read_values(pf, false);
         }
     }
+    load_live_balance(dir);
     load_limits(dir);
     clamp_overrides();
+    g_baseCount = 0; for (int i = 0; i < g_overrideCount; i++) if (g_overrides[i].base) g_baseCount++;
     for (int i = 0; i < g_overrideCount; i++) if (!strncmp(g_overrides[i].key, "shipscale_", 10)) g_shipScaleOn = true;
     g_profileFp = profile_fingerprint();
     creep_durability();   // derived from [creep], so after the fingerprint (which has [creep] itself)
-    status("profile: '%s': no_zero_throttle_pinball=%d no_multidrift=%d fix_zavian_creep_pack=%d, %d value override(s), fingerprint %08x%s",
-           g_profileName, (int)g_rulePinball, (int)g_ruleMultidrift, (int)g_ruleZavianCreep, g_overrideCount, g_profileFp,
+    status("profile: '%s': no_zero_throttle_pinball=%d no_multidrift=%d fix_zavian_creep_pack=%d, %d value override(s), %d live-balance value(s), fingerprint %08x%s",
+           g_profileName, (int)g_rulePinball, (int)g_ruleMultidrift, (int)g_ruleZavianCreep, g_overrideCount - g_baseCount, g_baseCount, g_profileFp,
            g_profileFp ? "" : " (stock protocol)");
     for (int f = 0; f < 2; f++)
         for (int p = 0; p < 3; p++)
@@ -586,7 +612,7 @@ static void load_profile(const wchar_t* dir) {
     for (int i = 0; i < g_overrideCount; i++) status("  value %s = %.9g (%s)", g_overrides[i].key, g_overrides[i].value,
         !strncmp(g_overrides[i].key, "shipscale_", 10) ? "the ship's size, applied as its blueprint loads, issue #20"
         : !strncmp(g_overrides[i].key, "materialgrid.", 13) ? "laser and ion damage against capital ships, applied at each hit"
-        : "applied by the value engine, issue #3");
+        : g_overrides[i].base ? "the live game's value, live_balance.ini" : "applied by the value engine, issue #3");
 }
 static const float kCruiseMargin = 1.0f;
 
@@ -1503,19 +1529,28 @@ static void build_targets() {
     for (int i = 0; g_targets && i < g_overrideCount; i++) {
         const char* k = g_overrides[i].key; const char* dot = strchr(k, '.');
         if (!dot || dot == k || !dot[1] || dot - k >= 96 || strlen(dot + 1) >= 160) { status("values: '%s' is not asset.field; ignored", k); continue; }
+        if (g_overrides[i].base) {   // the profile's entries come first in the list, so their targets are already here
+            bool taken = false;
+            for (int q = 0; q < g_targetCount && !taken; q++)
+                taken = !strncmp(g_targets[q].asset, k, dot - k) && !g_targets[q].asset[dot - k] && !strcmp(g_targets[q].key, dot + 1);
+            if (taken) { status("live balance: %s is left to the profile (a vs-AI bot following its player's value)", k); continue; }
+        }
         ValueTarget& t = g_targets[g_targetCount++];
         strncpy_s(t.asset, k, dot - k); strcpy_s(t.key, dot + 1); t.value = g_overrides[i].value; t.limit = find_limit(t.asset, t.key);
+        if (g_overrides[i].base) continue;   // the live game changed the configs it names and no others
         for (const BotMap& b : kBotMap) if (!strcmp(t.asset, b.player)) {
             ValueTarget& u = g_targets[g_targetCount++];
             strcpy_s(u.asset, b.bot); strcpy_s(u.key, t.key); u.value = t.value; strcpy_s(u.botOf, b.player); u.limit = t.limit;
         }
     }
-    status("values: %d override(s) -> %d target(s) including vs-AI bot counterparts", g_overrideCount, g_targetCount);
+    status("values: %d override(s) and %d live-balance value(s) -> %d target(s) including vs-AI bot counterparts", g_overrideCount - g_baseCount, g_baseCount, g_targetCount);
 }
 
 // a number the walk reached: its full key, address, type, and the attribute it belongs to (if any)
 // also: a second copy of the same value to keep equal (a list-only config's typed attribute object; 0 = none)
-struct VeLeaf { const char* key; uint64_t addr; bool isInt; uint32_t attrId; int list; int comp; bool isBool; uint64_t also; };
+// modId: for a value inside an attribute modifier, the modifier's own ModifierIdentifier (attrId is then the attribute
+// it changes, with list 0): the two keys the game's override table files a modifier's replacement under (table_sync)
+struct VeLeaf { const char* key; uint64_t addr; bool isInt; uint32_t attrId; int list; int comp; bool isBool; uint64_t also; uint32_t modId; };
 typedef void (*ve_fn)(void* ctx, const VeLeaf& l);
 
 // the actual class of a followed sub-object: the most specific type of its family whose id range holds its ClassInfo id
@@ -1625,10 +1660,11 @@ static void ve_walk(uint64_t obj, int type, char* key, size_t cap, int depth, ve
             // field's name stays, "weapon.attributemodifier.axisturnratesfactor".
             if (f.kind == 10) key[n] = 0;
             uint64_t arr = rd<uint64_t>(a, 0); int cnt = arr ? (int)rd<uint32_t>(arr - 4, 0) : 0; if (cnt > 64) cnt = 0;
-            char names[64][64]; uint64_t mods[64]; int mk[64];
+            char names[64][64]; uint64_t mods[64]; int mk[64]; uint32_t aid[64], mid[64];
             for (int j = 0; j < cnt; j++) {
-                mods[j] = rd<uint64_t>(arr, 8 * j); names[j][0] = 0; mk[j] = mods[j] ? ve_mod_kind(mods[j]) : 0;
-                if (mk[j]) attr_name(rd<uint64_t>(mods[j], 0x18), names[j], 64);
+                mods[j] = rd<uint64_t>(arr, 8 * j); names[j][0] = 0; mk[j] = mods[j] ? ve_mod_kind(mods[j]) : 0; aid[j] = mid[j] = 0;
+                if (mk[j]) { uint64_t idObj = rd<uint64_t>(mods[j], 0x18); attr_name(idObj, names[j], 64);
+                             aid[j] = idObj ? rd<uint32_t>(idObj, 0x20) : 0; mid[j] = rd<uint32_t>(mods[j], 0x2c); }
             }
             for (int j = 0; j < cnt; j++) {
                 if (!names[j][0]) continue;
@@ -1638,8 +1674,8 @@ static void ve_walk(uint64_t obj, int type, char* key, size_t cap, int depth, ve
                 if (m + strlen(names[j]) + 10 >= cap) continue;
                 if (total > 1) sprintf_s(key + m, cap - m, ".%s[%d]", names[j], k); else sprintf_s(key + m, cap - m, ".%s", names[j]);
                 if (mk[j] == 3) for (int c = 0; c < 3; c++) { size_t m2 = strlen(key); sprintf_s(key + m2, cap - m2, ".%s", xyz[c]);
-                                    VeLeaf l{ key, mods[j] + 0x30 + 4 * c, false, 0, 0, 0 }; fn(ctx, l); key[m2] = 0; }
-                else { VeLeaf l{ key, mods[j] + 0x30, false, 0, 0, 0 }; fn(ctx, l); }
+                                    VeLeaf l{ key, mods[j] + 0x30 + 4 * c, false, aid[j], 0, c, false, 0, mid[j] }; fn(ctx, l); key[m2] = 0; }
+                else { VeLeaf l{ key, mods[j] + 0x30, false, aid[j], 0, 0, false, 0, mid[j] }; fn(ctx, l); }
                 key[m] = 0;
             }
             break; }
@@ -1683,6 +1719,22 @@ static uint64_t register_slot(uint64_t root, int list, uint32_t id, int comp) {
 }
 
 struct VeCtx { uint64_t root; const char* asset; };
+// Configs by their own Identifier (u32 at +0x20), the key the game's override table files a config's values under
+// (table_sync): where each was last seen, and when. Written under g_veLock by process_config, from the main loop's scan
+// and from the loader; the scan sees every loaded config every two seconds, so an entry not seen lately is gone.
+struct CfgById { uint32_t id; int type; uint64_t inst; ULONGLONG seen; char asset[96]; };
+static CfgById* g_cfgById; static const int kCfgSlots = 8192;
+static volatile LONG g_tableDirty;   // a config was written, or turned up at a new address: the table wants another look
+static CfgById* cfg_by_id(uint32_t id, bool create) {
+    if (!id) return nullptr;
+    if (!g_cfgById) { if (!create) return nullptr; g_cfgById = (CfgById*)calloc(kCfgSlots, sizeof(CfgById)); if (!g_cfgById) return nullptr; }
+    for (int i = 0; i < 64; i++) {
+        CfgById& c = g_cfgById[(id * 2654435761u + i) & (kCfgSlots - 1)];
+        if (c.id == id) return &c;
+        if (!c.id) { if (!create) return nullptr; c.id = id; return &c; }
+    }
+    return nullptr;
+}
 static void record_leaf(void* c, const VeLeaf& l) {
     DefaultSlot* d = default_slot(l.key, true); if (d) d->value = leaf_value(l);
 }
@@ -1715,6 +1767,7 @@ static void apply_leaf(void* c, const VeLeaf& l) {
         if (same && regSame && alsoSame) continue;
         bool ok = leaf_write(l.addr, l.isInt, target, l.isBool) && (!reg || leaf_write(reg, l.isInt, target, l.isBool)) &&
                   (!l.also || leaf_write(l.also, l.isInt, target, l.isBool));
+        InterlockedExchange(&g_tableDirty, 1);
         if (!v.logged) {
             v.logged = true;
             status("values: %s %.9g -> %.9g%s%s%s", l.key, now, l.isInt ? (double)llround(target) : (double)(float)target,
@@ -1735,6 +1788,10 @@ static void process_config(uint64_t inst, int type, const char* asset) {
         status("values: config %llx %s", inst, asset);
         strcpy_s(key, asset); ve_walk(inst, type, key, sizeof key, 0, record_leaf, &c);
         g_defaultsDirty = true;
+    }
+    if (CfgById* c2 = cfg_by_id(rd<uint32_t>(inst, 0x20), true)) {
+        if (c2->inst != inst) { c2->inst = inst; c2->type = type; strcpy_s(c2->asset, asset); InterlockedExchange(&g_tableDirty, 1); }
+        c2->seen = GetTickCount64();
     }
     bool any = false;
     for (int t = 0; t < g_targetCount; t++) if (!strcmp(g_targets[t].asset, asset)) any = true;
@@ -3318,12 +3375,93 @@ static void override_fill_scan() {
                     size, head[0] ? ", starting " : "", head);
     }
 }
+// The game's override table kept equal to the config data (2026-12-07). The table (above) replaces a config's values
+// AFTER the game has read them from the config, so it would undo the profile for the values it lists, and only on the
+// realm that has a table: in a match the game hosts itself that is the server's, and the client's half then plays other
+// numbers than the server's (a B-wing with the profile's boost and the table's shields; notes/override-table.md). The
+// mod's own answer to "what are the values" is the config data: live_balance.ini's values under the profile's, written
+// by the value engine. So every table entry is overwritten, in place, with what the data now says: the config is found
+// by its Identifier, walked, and each of its values that the table lists (a plain value: attribute, modifier id 0; a
+// modifier's: attribute and the modifier's own id) is copied into the table's entry. Entries, as the game reads them
+// (0x1415bdaa0 on): bool {u32 id, byte at +4}; float and int {u32 id, a float at +4: an int is converted on the way out};
+// vec3 and vec4 32 bytes {u32 id, 16 bytes at +0x10}. Nothing is added or removed, so the trees are never restructured.
+// Only on the main loop's thread (h_gstick): the game fills the table there, and a write from the loader could meet it
+// half built. A table entry whose config isn't loaded is left for the scan that sees it load.
+static uint64_t ov_find(uint64_t anchor, uint32_t key) {
+    uint64_t n = rd<uint64_t>(anchor, 0x10);
+    for (int i = 0; n && i < 64; i++) {
+        uint32_t k = rd<uint32_t>(n, 0x20);
+        if (k == key) return n;
+        n = rd<uint64_t>(n, k < key ? 0 : 8);
+    }
+    return 0;
+}
+struct SyncCtx { uint64_t idNode; int realm; int wrote, same; };
+static void sync_leaf(void* c, const VeLeaf& l) {
+    SyncCtx* x = (SyncCtx*)c;
+    if (!l.attrId || (!l.modId && !l.list)) return;
+    int kinds[2] = { -1, -1 };   // which of the id's five trees can hold this value
+    size_t kl = strlen(l.key);   // a Vec3 modifier's three values are the only modifier keys ending .x .y .z
+    bool vec = l.modId && kl > 2 && l.key[kl - 2] == '.' && l.key[kl - 1] >= 'x' && l.key[kl - 1] <= 'z';
+    if (l.modId) { if (vec) kinds[0] = 3; else { kinds[0] = 1; kinds[1] = 2; } }
+    else kinds[0] = l.list == 1 ? 1 : l.list == 2 ? 2 : l.list == 4 ? 0 : 3;
+    for (int q = 0; q < 2; q++) {
+        int k = kinds[q]; if (k < 0) continue;
+        uint64_t a = ov_find(x->idNode + 0x28 + 0x38ull * k + 8, l.attrId); if (!a) continue;
+        uint64_t b = rd<uint64_t>(a, 0x28), e = rd<uint64_t>(a, 0x30); uint32_t stride = k >= 3 ? 32 : 8;
+        if (e <= b || e - b > 4096) continue;
+        for (uint64_t p = b; p + stride <= e; p += stride) {
+            if (rd<uint32_t>(p, 0) != l.modId) continue;
+            double want = leaf_value(l), have; bool ok;
+            if (k == 0) { have = rd<uint8_t>(p, 4); want = want != 0 ? 1 : 0; if (have == want) { x->same++; return; } ok = leaf_write(p + 4, false, want, true); }
+            else if (k >= 3) { have = rd<float>(p, 0x10 + 4 * l.comp); if ((float)have == (float)want) { x->same++; return; } ok = leaf_write(p + 0x10 + 4 * l.comp, false, want); }
+            else { have = rd<float>(p, 4); if ((float)have == (float)want) { x->same++; return; } ok = leaf_write(p + 4, false, want); }
+            x->wrote++;
+            static int lines; if (lines++ < 160)
+                status("live balance: %s: the game's %s table had %.9g; set to the config's %.9g%s", l.key, x->realm ? "client" : "server", have, want, ok ? "" : " WRITE FAILED");
+            return;
+        }
+    }
+}
+static void table_sync(bool force) {
+    static uint64_t lastRoot[2]; static uint32_t lastNum[2]; static int lastIds[2] = { -1, -1 }, lastMissing[2] = { -1, -1 };
+    if (!g_valuesOn) return;
+    bool go = force || InterlockedExchange(&g_tableDirty, 0) != 0; uint64_t mgr[2];
+    for (int r = 0; r < 2; r++) {
+        mgr[r] = rd<uint64_t>(G(0x1441c8240), 8 * r);
+        uint64_t root = mgr[r] ? rd<uint64_t>(mgr[r], 0x30) : 0; uint32_t num = mgr[r] ? rd<uint32_t>(mgr[r], 0xc) : 0;
+        if (root != lastRoot[r] || num != lastNum[r]) { lastRoot[r] = root; lastNum[r] = num; go = true; }
+    }
+    if (!go) return;
+    ULONGLONG now = GetTickCount64();
+    AcquireSRWLockExclusive(&g_veLock);
+    for (int r = 0; r < 2 && g_cfgById; r++) {
+        if (!mgr[r]) continue;
+        int ids = 0, missing = 0, wrote = 0, same = 0;
+        ov_tree(mgr[r] + 0x20, [&](uint64_t n) {
+            ids++;
+            uint32_t id = rd<uint32_t>(n, 0x20);
+            CfgById* c = cfg_by_id(id, false);
+            if (!c || !c->inst || now - c->seen > 6000 || rd<uint32_t>(c->inst, 0x20) != id) { missing++; return; }
+            SyncCtx x{ n, r, 0, 0 }; char key[256]; strcpy_s(key, c->asset);
+            ve_walk(c->inst, c->type, key, sizeof key, 0, sync_leaf, &x);
+            wrote += x.wrote; same += x.same;
+        });
+        if (wrote || ids != lastIds[r] || missing != lastMissing[r]) {
+            lastIds[r] = ids; lastMissing[r] = missing;
+            status("live balance: the game's %s table: %d config(s), %d not loaded now; %d value(s) set to the config data's, %d already equal",
+                   r ? "client" : "server", ids, missing, wrote, same);
+        }
+    }
+    ReleaseSRWLockExclusive(&g_veLock);
+}
 static void autostart_tick();
 static void __fastcall h_gstick(uint64_t gs, uint64_t a2, uint64_t a3, uint64_t a4) {
     o_gstick(gs, a2, a3, a4);
     autostart_tick();
+    table_sync(false);   // every tick: three reads unless a config was written or the game's table changed
     { static ULONGLONG lastScan; ULONGLONG nowScan = GetTickCount64();
-      if (nowScan - lastScan >= 2000) { lastScan = nowScan; value_engine_scan(); creep_scan(); creep_behaviour_scan(); creep_mode_scan();
+      if (nowScan - lastScan >= 2000) { lastScan = nowScan; value_engine_scan(); table_sync(true); creep_scan(); creep_behaviour_scan(); creep_mode_scan();
                                         if (g_overrideLog) { override_log_scan(); override_fill_scan(); } } }
     creep_track();
     // phases: 0 waiting for the delay; 1 startup data loading; 2 game config loading; 3 spawned (or given up)

@@ -213,6 +213,8 @@ the AI "creep" ships are left alone.
 - [Match rules](docs/match-rules.md): morale, timers and scores for Fleet Battles and Dogfight.
 - [What a weapon does besides shooting](docs/weapon-effects.md): the rotary cannons' and beams' turn-rate penalty, beam
   damage, the specialised weapons' own values, and the effect inputs and modifier sets.
+- [The live game's balance](docs/live-balance.md): the mod plays with the balance the game has today, which never
+  reached its files; how to get the files' values back, and why everyone in a match needs the same version.
 - [Limits](docs/limits.md): the range each value may take, and what happens outside it.
 - [Profiles and the fingerprint](docs/profiles.md): why everyone needs the same profile, and the ones a release ships.
 - [Networking and Tailscale](docs/networking.md): why the players need a network path, what sharing your PC gives

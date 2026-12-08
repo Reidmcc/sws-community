@@ -504,20 +504,24 @@ int main() {
     *(uint16_t*)(0x144a03040 + 0x48) = 640; *(uint16_t*)(0x144a03040 + 0x4a) = 645;   // ActivationWeaponData family
     *(uint16_t*)(0x144adc3a0 + 0x48) = 970; *(uint16_t*)(0x144adc3a0 + 0x4a) = 970;   // ApplyAffectorInput (a root too)
     *(uint16_t*)(0x144a23ec0 + 0x48) = 980; *(uint16_t*)(0x144a23ec0 + 0x4a) = 980;   // StarshipAttributeModifiersConfig
-    auto fakeMod = [](uint64_t cls, const char* attr) { uint8_t* id = fake_alloc(0x40); *(const char**)(id + 0x18) = attr;
-        uint8_t* m = fake_alloc(0x40); *(uint64_t*)(m + 8) = cls; *(uint64_t*)(m + 0x18) = (uint64_t)id; return m; };
+    // (the attribute's Identifier at +0x20 of its id asset, the modifier's own ModifierIdentifier at +0x2c: the two keys
+    // the game's override table files a modifier's replacement under)
+    auto fakeMod = [](uint64_t cls, const char* attr, uint32_t attrIdent = 0, uint32_t modIdent = 0) { uint8_t* id = fake_alloc(0x40); *(const char**)(id + 0x18) = attr;
+        *(uint32_t*)(id + 0x20) = attrIdent;
+        uint8_t* m = fake_alloc(0x40); *(uint64_t*)(m + 8) = cls; *(uint64_t*)(m + 0x18) = (uint64_t)id; *(uint32_t*)(m + 0x2c) = modIdent; return m; };
     const char* kTurnAttr = "Game/Gameplay/Starships/Common/Attribute/Ids/Movement/AttributeId_AxisTurnRatesFactor";
     const char* kDriftAttr = "Game/Gameplay/Starships/Common/Attribute/Ids/Movement/AttributeId_DriftAxisTurnRate";
     uint8_t* whalf = fake_alloc(0x100); *(uint64_t*)(whalf + 8) = (uint64_t)fake_class(620);
     uint8_t* wOdd = fakeMod(0x144a01700, kTurnAttr); *(float*)(wOdd + 0x30) = 123.0f;   // not a class the engine reads
-    uint8_t* wTurn = fakeMod(0x144a01760, kTurnAttr); *(float*)(wTurn + 0x30) = -0.6f;
-    uint8_t* wDrift = fakeMod(0x144ab43a0, kDriftAttr); for (int c = 0; c < 3; c++) *(float*)(wDrift + 0x30 + 4 * c) = -0.6f;
+    uint8_t* wTurn = fakeMod(0x144a01760, kTurnAttr, 0x969CB9C5, 0x7C4A24E8); *(float*)(wTurn + 0x30) = -0.6f;
+    uint8_t* wDrift = fakeMod(0x144ab43a0, kDriftAttr, 0x35A264AF, 0x5905F047); for (int c = 0; c < 3; c++) *(float*)(wDrift + 0x30 + 4 * c) = -0.6f;
     { uint8_t* a = fake_alloc(16 + 3 * 8) + 16; *(uint32_t*)(a - 4) = 3; ((uint8_t**)a)[0] = wOdd; ((uint8_t**)a)[1] = wTurn; ((uint8_t**)a)[2] = wDrift;
       *(uint8_t**)(whalf + 0x40) = a; }
     { uint8_t* pl = fake_alloc(16 + 2 * 144) + 16; *(uint32_t*)(pl - 4) = 2; *(float*)(pl + 0x88) = 0.0f; *(float*)(pl + 144 + 0x88) = 1.0f;
       *(uint8_t**)(whalf + 0x30) = pl; }
     whalf[0x4e] = 1; *(float*)(whalf + 0x48) = 2.0f;
     *(uint64_t*)(weapon + 0x68) = (uint64_t)whalf;
+    *(uint32_t*)(weapon + 0x20) = 0x00BEEF01; *(uint32_t*)(player.inst + 0x20) = 0x00A11CE5;   // each config's own Identifier
     // A tractor beam: its Weapon is an ActivationWeaponData, whose ApplyAffectorInputsOnTargets (+0xb8) lists a shared
     // input first (an asset of its own, with a name: passed over under the weapon, a section of its own) and then the
     // weapon's own, unnamed one. Both are instances of their partitions, as in the game.
@@ -1260,6 +1264,14 @@ int main() {
     check(player.speeds[8] == 150.0f && player.speeds[7] == 120.0f + 3.125f * 7, "value engine: one array element written, its neighbours untouched");
     check(*(float*)(player.inst + 0x2ec) == 10000.0f && player.reg[1] == 1.0f, "value engine: fields without an override untouched");
     check(bot.ab->value == 250.0f, "value engine: vs-AI bot follows the player where their defaults match");
+    // live balance (test_profiles/live_standin.ini as build\\live_balance.ini): the X-wing's boost turn rate x 10 -> 12 is
+    // only there, so it is applied, attribute and list entry, and it does NOT go on to the vs-AI bot; the boost speed is
+    // there as 222 and in the profile as 250, and the profile's stands (checked above); the bot's own boost speed is
+    // there as 199, and the bot keeps following its player's 250; one axis of the laser's Vec3 modifier is only there.
+    printf("      (live balance: player turn x %g list %g, y %g; bot turn x %g; drift z %g)\n", player.turn->x, player.v3[0], player.turn->y, bot.turn->x, *(float*)(wDrift + 0x38));
+    check(player.turn->x == 12.0f && player.v3[0] == 12.0f && player.turn->y == 7.0f, "live balance: a value the profile doesn't set is applied (attribute and list entry); the profile's own beside it stands");
+    check(bot.turn->x == 10.0f, "live balance: a live value goes to the config it names and not to its vs-AI bot");
+    check(*(float*)(wDrift + 0x38) == -0.3f && *(float*)(wDrift + 0x34) == -0.4f && *(float*)(wDrift + 0x30) == -0.6f, "live balance: one axis of a Vec3 modifier from the file, another from the profile, the third the game's");
     check(*(float*)(rFloat + 20) == 2.0f && *(float*)(rFloat + 28) == 3.0f && *(float*)(rFloat + 36) == 9.0f &&
           *(int32_t*)(rInt + 20) == 2400 && rBool[20] == 1 && *(float*)(aOff + 0x20) == 2.0f && *(float*)(aDef + 0x20) == 3.0f,
           "match rules: creep morale on offense 1 -> 2 (list entry and typed attribute), the match length 1800 -> 2400 and the morale DoT on; the rest untouched");
@@ -1408,7 +1420,7 @@ int main() {
            player.turn->x, player.turn->y, player.turn->z, player.v3[0], player.v3[1], player.v3[2], rof->value,
            *(float*)(*(uint64_t*)(weapon + 0x40) + 4), burst->value, *(int32_t*)(ilist + 20),
            *(float*)(pips + 16 + 2 * 24 + 8), *(float*)(pips + 16 + 3 * 24 + 8), *(float*)(pips + 16 + 4 * 24 + 8));
-    check(player.turn->y == 7.0f && player.turn->x == 10.0f && player.turn->z == 90.0f && player.v3[1] == 7.0f && player.v3[0] == 10.0f,
+    check(player.turn->y == 7.0f && player.turn->x == 12.0f && player.turn->z == 90.0f && player.v3[1] == 7.0f && player.v3[0] == 12.0f && player.v3[2] == 90.0f,   // x is live_standin.ini's
           "value engine: one component of a Vec3 attribute and its list entry written");
     check(rof->value == 0.1f && *(float*)(*(uint64_t*)(weapon + 0x40) + 4) == 0.1f,
           "value engine: a sub-object's attribute (laser fire interval) and the root config's list entry written");
@@ -1420,7 +1432,7 @@ int main() {
            *(float*)(ownIn + 0x20), *(float*)(sharedIn + 0x20), beamDmg->value, *(float*)(*(uint64_t*)(beam + 0x40) + 4), *(float*)(sTurn + 0x30));
     check(*(float*)(wTurn + 0x30) == -0.4f && *(float*)(wOdd + 0x30) == 123.0f,
           "weapon half: a weapon's Float modifier written under its attribute's name; a modifier of a class the engine doesn't read left");
-    check(*(float*)(wDrift + 0x30) == -0.6f && *(float*)(wDrift + 0x34) == -0.4f && *(float*)(wDrift + 0x38) == -0.6f,
+    check(*(float*)(wDrift + 0x30) == -0.6f && *(float*)(wDrift + 0x34) == -0.4f && *(float*)(wDrift + 0x38) == -0.3f,   // z is live_standin.ini's
           "weapon half: one axis of a weapon's Vec3 modifier written");
     check(*(float*)(ownIn + 0x20) == 3.0f && *(float*)(sharedIn + 0x20) == 20.0f,
           "weapon half: the weapon's own affector input written at its list index; the shared one, an asset of its own, left");
@@ -1526,6 +1538,23 @@ int main() {
         *(uint8_t**)(mgr + 0x30) = idA; *(uint8_t**)(idA + 8) = idB;
         { uint32_t m[2] = { 0x7C4A0001, 0x7C4A0002 }; float v[2] = { -0.4f, 1.5f }; floats(idA, 0xA77A0001, 2, m, v); }
         { uint32_t m[1] = { 0x7C4A0003 }; float v[1] = { 0.25f }; floats(idB, 0xA77A0002, 1, m, v); }
+        // The mod keeps the table equal to the config data (table_sync). Two more ids, the X-wing's movement config's
+        // (0x00A11CE5) and its laser's (0x00BEEF01), each the last one's right child. Movement: a plain float (boost
+        // speed, attribute 0xABCD1234, modifier id 0) and a plain Vec3 (boost turn rates, 0x5555AAAA: 32-byte entries,
+        // the vector at +0x10). The laser: two plain floats in one tree (time between shots 0x77770001, and the turn-rate
+        // modifier filed under its attribute 0x969CB9C5 and its own id 0x7C4A24E8), a plain int kept as a float (burst
+        // size 0x66660001) and the Vec3 modifier (0x35A264AF / 0x5905F047). Every one holds a number the data doesn't.
+        auto treeRoot = [](uint8_t* idNode, int kind) { return (uint8_t**)(idNode + 0x28 + 0x38 * kind + 8 + 0x10); };
+        auto entry8 = [&](uint32_t attr, uint32_t mod, float v) { uint8_t* a = node(attr); uint8_t* e = fake_alloc(16);
+            *(uint32_t*)e = mod; *(float*)(e + 4) = v; *(uint8_t**)(a + 0x28) = e; *(uint8_t**)(a + 0x30) = e + 8; return a; };
+        auto entry32 = [&](uint32_t attr, uint32_t mod, float x, float y, float z) { uint8_t* a = node(attr); uint8_t* e = fake_alloc(64);
+            *(uint32_t*)e = mod; *(float*)(e + 0x10) = x; *(float*)(e + 0x14) = y; *(float*)(e + 0x18) = z;
+            *(uint8_t**)(a + 0x28) = e; *(uint8_t**)(a + 0x30) = e + 32; return a; };
+        uint8_t* idX = node(0x00A11CE5); uint8_t* idW = node(0x00BEEF01);
+        *(uint8_t**)(idB + 0) = idX; *(uint8_t**)(idX + 0) = idW;
+        *treeRoot(idX, 1) = entry8(0xABCD1234, 0, 210.0f); *treeRoot(idX, 3) = entry32(0x5555AAAA, 0, 1.0f, 2.0f, 3.0f);
+        { uint8_t* shots = entry8(0x77770001, 0, 0.2f); *(uint8_t**)(shots + 0) = entry8(0x969CB9C5, 0x7C4A24E8, -0.9f); *treeRoot(idW, 1) = shots; }
+        *treeRoot(idW, 2) = entry8(0x66660001, 0, 4.0f); *treeRoot(idW, 3) = entry32(0x35A264AF, 0x5905F047, -0.9f, -0.9f, -0.9f);
         *(uint64_t*)0x1441c8240 = (uint64_t)mgr;
         // how the table is filled: its own number (+0xc), a resend owed to the client (+0x60) and the client's number
         // (+0x68); and the server's source buffer, reached as the game's getter reaches it: [[[0x1441c5f28]]+8] is an
@@ -1684,13 +1713,16 @@ int main() {
                                 "starshipattributemodifiersconfg_assaultshield_maneuverability.attributemodifiers.axisturnratesfactor=-0.5;",
                                 "starshiphealthdamagedata_ywing_ai_sp.maxhullhealth=900;",
                                 "starshipmovementconfig_stardestroyer.afterburnermaxspeed=400;",
+                                "starshipmovementconfig_xwing.afterburneraxisturnrate.x=12;",   // live_standin.ini's
                                 "starshipmovementconfig_xwing.afterburneraxisturnrate.y=7;",
                                 "starshipmovementconfig_xwing.afterburnermaxspeed=250;",
                                 "starshipmovementconfig_xwing.drifttransitiontime=5;", "starshipmovementconfig_xwing.maxspeeds[8]=150;",
+                                "starshipmovementconfig_xwingai_bot.afterburnermaxspeed=199;",   // live_standin.ini's (left to the profile's bot rule, still in the list)
                                 "starshipshielddata_xwing.maxshieldhealth=900;",
                                 "starshipweaponconfig_beam_reb_ywing.weapon.beamparamslist[0].startdamageattribute=200;",
                                 "starshipweaponconfig_las_reb_xwing.weapon.attributemodifier.axisturnratesfactor=-0.4;",
                                 "starshipweaponconfig_las_reb_xwing.weapon.attributemodifier.driftaxisturnrate.y=-0.4;",
+                                "starshipweaponconfig_las_reb_xwing.weapon.attributemodifier.driftaxisturnrate.z=-0.3;",   // live_standin.ini's
                                 "starshipweaponconfig_las_reb_xwing.weaponfiring.burstfirenumshotsattribute=5;",
                                 "starshipweaponconfig_las_reb_xwing.weaponfiring.laserregenpips[3].costpershot=1.5;",
                                 "starshipweaponconfig_las_reb_xwing.weaponfiring.timebetweenautomaticshotsattribute=0.1;",
