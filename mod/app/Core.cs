@@ -497,6 +497,16 @@ namespace SwsSettings
             return null;
         }
         // AI, bot and single-player variants
+        // Weapon configs that only a ship's own blueprint names: the weapon a component holds before a loadout is put on
+        // it. No hangar slot offers them, a loadout always replaces them, and changing one changes nothing in play, yet
+        // they load with the ship and sat in the list beside the real ones: the B-wing showed "Lasers" next to its
+        // standard laser, the Y-wing and TIE Bomber a second rotary cannon with no turn-rate penalty (2026-12-07).
+        // Found by reading which assets name each weapon config in the game's data (every one of the 347 is named by
+        // something; these six by their ship's blueprint alone). Listed with the AI and single-player configs.
+        static readonly HashSet<string> BlueprintDefaults = new HashSet<string>(StringComparer.Ordinal) {
+            "starshipweaponconfigls_lasers_bwing", "starshipweaponconfig_chaingun_ywing", "starshipweaponconfig_chaingun_tiebomber",
+            "starshipweaponconfigls_torpedo_tiedefender", "starshipweaponconfig_resupplydroid_uwing", "starshipweaponconfig_selfheal" };
+        public static bool IsBlueprintDefault(string asset) { return BlueprintDefaults.Contains(asset); }
         public static bool IsVariant(string asset)
         {
             var parts = Parts(asset);

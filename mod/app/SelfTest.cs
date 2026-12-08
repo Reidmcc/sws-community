@@ -54,7 +54,8 @@ namespace SwsSettings
                 {
                     string sys = Catalog.SystemOf(a, lim); bool shown = Catalog.SystemOrder.Contains(sys);
                     if (!shown) lost++;
-                    Console.WriteLine(a + "\t" + Catalog.ShipName(Catalog.ShipOf(a) ?? Catalog.Shared) + "\t" + sys + (shown ? "" : "\t(NO GROUP: the tree would hide it)"));
+                    Console.WriteLine(a + "\t" + Catalog.ShipName(Catalog.ShipOf(a) ?? Catalog.Shared) + "\t" + sys + (shown ? "" : "\t(NO GROUP: the tree would hide it)")
+                        + (Catalog.IsBlueprintDefault(a) ? "\t(a blueprint's default weapon: listed with the AI and single-player configs)" : ""));
                 }
                 Console.WriteLine(d.Assets.Count + " configs, " + lost + " in a group the tree doesn't show");
                 return lost == 0 ? 0 : 1;

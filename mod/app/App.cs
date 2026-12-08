@@ -175,7 +175,7 @@ namespace SwsSettings
         readonly ComboBox profileBox = Theme.Combo();
         readonly CheckBox rulePinball = Theme.Check("Block zero-throttle pinballing"), ruleMultidrift = Theme.Check("Block multidrifting");
         readonly TextBox search = new TextBox { Width = 230, BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle, Font = Theme.Body };
-        readonly CheckBox showVariants = Theme.Check("AI and single-player configs");
+        readonly CheckBox showVariants = Theme.Check("AI, single-player and unused configs");
         readonly CheckBox recordCheck = Theme.Check("Record flight data for testing");
         readonly CheckBox changedOnly = Theme.Check("Changed only");
         readonly CheckBox showLocked = Theme.Check("Show locked values");
@@ -534,7 +534,7 @@ namespace SwsSettings
             var bySpec = new SortedDictionary<string, SortedDictionary<string, List<string>>>();
             foreach (var asset in defaults.Assets.Keys)
             {
-                if (!showVariants.Checked && Catalog.IsVariant(asset)) continue;
+                if (!showVariants.Checked && (Catalog.IsVariant(asset) || Catalog.IsBlueprintDefault(asset))) continue;
                 if (changedOnly.Checked && !profile.Values.Keys.Any(k => k.StartsWith(asset + ".", StringComparison.Ordinal))) continue;
                 string ship = Catalog.ShipOf(asset) ?? Catalog.Shared;
                 string sys = Catalog.SystemOf(asset, limits);
