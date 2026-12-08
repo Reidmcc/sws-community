@@ -104,7 +104,7 @@ So in one session some things follow the table (shield health), some follow the 
 value or the profile's (boost speed, how many missiles the ship has), and the server reports the table's number even
 where the ship does otherwise.
 
-The likely reason, part read and part guessed. Read: there are two tables, one a realm, and in every launch logged
+The likely reason, part read and part guessed. Read: there are two tables, one per realm, and in every launch logged
 the client's was in use during the match and EMPTY while the server's held the 45 values. Guessed: movement and the
 missile count are decided on the client's side and shields on the server's, so each follows its own realm's table.
 The 2026-10-21 record fits the same guess (the server takes its own 0.07 off the charge, then takes over the
