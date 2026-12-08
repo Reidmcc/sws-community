@@ -180,6 +180,10 @@ match replaces the value. What fills that table was not found. If it is filled f
 developers delivered their server-side balance changes, and it could be filled in a mod session too, since the game
 still signs in to EA. NOT KNOWN; it would decide whether a "current vanilla" profile needs those changes at all.
 
+ANSWERED the same evening by one launch with `override_log=1`: the server's table fills with 45 values on 27 configs
+in a mod session, the B-wing's penalties among them at -0.4 and -0.3, and a stock flight reports the table's values.
+The id is a config's own `Identifier`. See `notes/override-table.md`.
+
 The table's layout, read by me from the lookup at 0x1415be848..0x1415bea40, and `override_log=1`, which writes it out
 (Pseudo, 2026-12-07: "Yes, add the log of the value-override table"):
 
