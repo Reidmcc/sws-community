@@ -233,6 +233,7 @@ namespace SwsSettings
             BuildValuesPage();
             Controls.Add(valuesPage); Controls.Add(rulesPage); Controls.Add(playPage); Controls.Add(header);
             Load += (s, e) => { Theme.DarkTitle(this); Theme.DarkScroll(tree); Theme.DarkScroll(grid); Reload(); ShowPage(PagePlay); };
+            Activated += (s, e) => RefreshRecorded();
         }
 
         // --test-edit: type <text> into a value cell and press Enter, the way the grid handles it, then report what stuck
@@ -293,6 +294,39 @@ namespace SwsSettings
             if (mode == "ship") { tree.SelectedNode = ship; foreach (TreeNode sys in ship.Nodes) if (sys.Text.StartsWith("Engine") || sys.Text.StartsWith("Primary")) sys.Expand(); return; }
             if (ship.Nodes.Count > 0) tree.SelectedNode = ship.Nodes[0];   // Movement: one config, shown directly
         }
+        // --test-refresh: a config added to defaults.ini while the app is open shows up in the tree without a restart.
+        // It appends a made-up config, asks for the refresh as coming back to the front does, and puts the file back.
+        public string TestRefresh()
+        {
+            string file = Path.Combine(dir, "defaults.ini"), probe = "starshipmovementconfig_refreshprobe";
+            if (!File.Exists(file)) return "no defaults.ini";
+            byte[] before = File.ReadAllBytes(file); DateTime stamp = File.GetLastWriteTimeUtc(file);
+            Func<bool> inTree = () => { bool found = false; Action<TreeNode> f = null;
+                f = n => { if ((n.Tag as string) == probe) found = true; foreach (TreeNode c in n.Nodes) f(c); };
+                foreach (TreeNode n in tree.Nodes) f(n); return found; };
+            ShowPage(PageValues);
+            bool was = inTree(); string result;
+            try
+            {
+                File.AppendAllText(file, "\r\n[" + probe + "]\r\nmaxspeeds[0]=1\r\n");
+                File.SetLastWriteTimeUtc(file, stamp.AddSeconds(2));
+                RefreshRecorded();
+                result = "before " + was + ", after " + inTree();
+            }
+            finally { File.WriteAllBytes(file, before); File.SetLastWriteTimeUtc(file, stamp); }
+            RefreshRecorded();   // back to the file as it was: one config fewer, which the "only grows" guard refuses
+            return result + ", after putting the file back " + inTree() + " (kept: the app never drops a config it has shown)";
+        }
+        public void ShowConfigForShot(string asset)
+        {
+            ShowPage(PageValues);
+            TreeNode target = null; Action<TreeNode> find = null;
+            find = n => { if (target == null && (n.Tag as string) == asset) target = n; foreach (TreeNode c in n.Nodes) find(c); };
+            foreach (TreeNode n in tree.Nodes) find(n);
+            if (target == null) return;
+            for (var p = target.Parent; p != null; p = p.Parent) p.Expand();
+            tree.SelectedNode = target; target.EnsureVisible();
+        }
         public void ShowRulesForShot(bool end = false, bool items = false)
         {
             ShowPage(PageRules);
@@ -312,10 +346,29 @@ namespace SwsSettings
         }
 
         // ---------------------------------------------------------------------------------------------- data
+        // The mod records each config's values the first time the game loads it (defaults.ini), so a launch can add
+        // values this app hasn't read yet. The app used to read them once, at startup: left open across a launch, it
+        // showed nothing new until it was restarted (2026-12-07, the weapon half's first launch). Now it reads them
+        // again when it comes back to the front or the game it started closes, if either file has changed.
+        DateTime defaultsStamp, limitsStamp;
+        static DateTime StampOf(string path) { try { return File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue; } catch { return DateTime.MinValue; } }
+        void RefreshRecorded()
+        {
+            if (defaults == null || profile == null || loading || editing) return;
+            DateTime d = StampOf(Path.Combine(dir, "defaults.ini")), l = StampOf(Path.Combine(dir, "limits.ini"));
+            if (d == defaultsStamp && l == limitsStamp) return;
+            Limits nl; Defaults nd;
+            try { nl = Limits.Load(dir); nd = Defaults.Load(dir); } catch { return; }   // the mod may be writing it this moment: next time
+            // the mod's file only grows (it keeps earlier launches' configs), so fewer configs means it was caught half written
+            if (nd.Assets.Count < defaults.Assets.Count) return;
+            limits = nl; defaults = nd; defaultsStamp = d; limitsStamp = l;
+            SelectProfile(profile.Name, false);   // redraws everything that shows values, keeping the tree's selection
+        }
         void Reload()
         {
             limits = Limits.Load(dir);
             defaults = Defaults.Load(dir);
+            defaultsStamp = StampOf(Path.Combine(dir, "defaults.ini")); limitsStamp = StampOf(Path.Combine(dir, "limits.ini"));
             if (!server.Exists) Theme.Tell(this, "server.ini not found", "There's no server.ini beside this app (" + dir + "). Keep the app in the mod's folder, next to sws_launch.exe.");
             string active = server.Profile;
             if (active.Length == 0 || !Profile.NameOk(active) || (active != "Default" && !File.Exists(Profile.PathOf(dir, active)))) active = "Default";
@@ -1503,13 +1556,14 @@ namespace SwsSettings
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             var form = new MainForm();
-            // --shot <png> [values]: render the window to an image and exit (for checking the layout; writes nothing else)
+            // --shot <png> [values | config <asset>]: render the window to an image and exit (for checking the layout; writes nothing else)
             if (args.Length >= 2 && args[0] == "--shot")
             {
                 form.StartPosition = FormStartPosition.Manual; form.Location = new Point(-4000, -4000); form.ShowInTaskbar = false;
                 form.Shown += (s, e) =>
                 {
-                    if (args.Length >= 3 && args[2].StartsWith("values")) form.ShowValuesForShot(args[2] == "values-ship" ? "ship" : args[2] == "values-match" ? "match" : "system");
+                    if (args.Length >= 4 && args[2] == "config") form.ShowConfigForShot(args[3]);   // one config's values, by its asset name
+                    else if (args.Length >= 3 && args[2].StartsWith("values")) form.ShowValuesForShot(args[2] == "values-ship" ? "ship" : args[2] == "values-match" ? "match" : "system");
                     if (args.Length >= 3 && args[2] == "rules") form.ShowRulesForShot();
                     if (args.Length >= 3 && args[2] == "rules-end") form.ShowRulesForShot(true);
                     if (args.Length >= 3 && args[2] == "rules-items") form.ShowRulesForShot(false, true);
@@ -1562,6 +1616,11 @@ namespace SwsSettings
             {
                 form.StartPosition = FormStartPosition.Manual; form.Location = new Point(-4000, -4000); form.ShowInTaskbar = false;
                 form.Shown += (s, e) => { string r; try { r = form.TestWheel(); } catch (Exception ex) { r = "EXCEPTION " + ex; } File.WriteAllText(args[1], r); form.Close(); };
+            }
+            if (args.Length >= 2 && args[0] == "--test-refresh")
+            {
+                form.StartPosition = FormStartPosition.Manual; form.Location = new Point(-4000, -4000); form.ShowInTaskbar = false;
+                form.Shown += (s, e) => { string r; try { r = form.TestRefresh(); } catch (Exception ex) { r = "EXCEPTION " + ex; } File.WriteAllText(args[1], r); form.Close(); };
             }
             if (args.Length >= 5 && args[0] == "--test-edit")
             {

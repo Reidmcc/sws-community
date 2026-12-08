@@ -94,10 +94,31 @@ and a Float modifier, both under a condition), and single-player and AI ones.
   configs, 2,179 values, 59 distinct fields), and limits and tips were generated from them in a scratch copy. That is a
   prediction: the shipped `defaults.ini` and `limits.ini` come from the game itself, after a launch with this build.
 
+## First launch (2026-12-07, 7:34 PM, Steam's copy, hosting, a match in a B-wing)
+
+Log `server_20261207_193448`. Nothing was changed by a profile; the launch only recorded.
+
+- **The recording matches the prediction exactly.** Of the 405 predicted sections the launch loaded 368. In those,
+  2,000 values were predicted and 2,000 recorded, every one equal, with none recorded that wasn't predicted and none
+  predicted that wasn't recorded. No exception in the log. The 37 sections not loaded are single-player and AI ones.
+- So in memory, as in the data: a weapon's own affector inputs have no asset name and are walked under the weapon, the
+  shared ones have one and are their own sections; Vec3 modifiers hold three floats at +0x30; `ScramblerWeaponData`
+  resolves as an activation weapon.
+- Limits regenerated from that recording differ from the predicted ones only for modifier sets the launch didn't load.
+
+Two faults showed in the settings app, neither in the walker:
+
+- **The app read `defaults.ini` once, at startup.** Left open across the launch, it showed nothing new. It now reads
+  the recorded values and the limits again when its window comes back to the front, if either file has changed, and
+  never drops a config it has already shown (the mod's file only grows; a smaller one was caught half written).
+- **The two new groups never appeared in the tree.** `Catalog.SystemOf` named them and `Catalog.SystemOrder`, the list
+  the tree is built from, didn't have them. The tips check couldn't see it: it asks about fields, not about the tree.
+  `sws_settings_test <dir> --groups` now lists every config's group and fails on one the tree doesn't show, and the
+  stand-in runs it.
+
 ## Not known
 
-- Nothing here has run in the game. The first launch should be compared with the prediction.
-- Whether a partition's inline `ApplyAffectorInput` really has an empty name at +0x18 in memory (it does in the data).
+- No changed value from this half has been flown: the launch recorded and changed nothing.
 - Whether the game reads a modifier's value each time it applies it, or copies it when the weapon is built. If it
   copies, a value written after the ship exists won't take until the next spawn.
 - Behaviour of most of the specialised values: their tips are from names.

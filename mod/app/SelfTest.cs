@@ -47,6 +47,18 @@ namespace SwsSettings
                 Console.WriteLine(shown.Count + " values shown, " + missing + " without a tip");
                 return missing == 0 ? 0 : 1;
             }
+            if (args[1] == "--groups")   // every config's ship and group in the tree; exit 1 if a group isn't one the tree shows
+            {
+                var d = Defaults.Load(args[0]); var lim = Limits.Load(args[0]); int lost = 0;
+                foreach (var a in d.Assets.Keys)
+                {
+                    string sys = Catalog.SystemOf(a, lim); bool shown = Catalog.SystemOrder.Contains(sys);
+                    if (!shown) lost++;
+                    Console.WriteLine(a + "\t" + Catalog.ShipName(Catalog.ShipOf(a) ?? Catalog.Shared) + "\t" + sys + (shown ? "" : "\t(NO GROUP: the tree would hide it)"));
+                }
+                Console.WriteLine(d.Assets.Count + " configs, " + lost + " in a group the tree doesn't show");
+                return lost == 0 ? 0 : 1;
+            }
             if (args[1] == "--configs")   // every config's short and full readable name, for review
             {
                 var d = Defaults.Load(args[0]);

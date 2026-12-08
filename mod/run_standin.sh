@@ -65,6 +65,13 @@ DLLFP=$( [ -n "$LOG" ] && grep -oE "profile: 'StandIn'.*fingerprint [0-9a-f]{8}"
 APPFP=$( cd "$B" && ./sws_settings_test.exe "$(cygpath -w "$B")" StandIn | grep -oE "fingerprint [0-9a-f]{8}" | grep -oE "[0-9a-f]{8}$" | head -1 )
 if [ -n "$DLLFP" ] && [ "$DLLFP" = "$APPFP" ]; then echo "PASS  the settings app and the DLL agree on the StandIn fingerprint ($APPFP)"
 else echo "FAIL  fingerprints differ: DLL '${DLLFP:-none}', settings app '${APPFP:-none}'"; STATUS=1; fi
+# Every config the mod recorded must be in a group the settings app's tree shows. A group missing from the tree's order
+# hides its configs without a word: the modifier sets and effect inputs were hidden that way on 2026-12-07.
+GRP=$( cd "$B" && ./sws_settings_test.exe "$(cygpath -w "$B")" --groups 2>&1 ); GRC=$?
+if [ $GRC -eq 0 ] && echo "$GRP" | grep -q "applyaffectorinput_sensorscramble.*Effect inputs" \
+    && echo "$GRP" | grep -q "assaultshield_maneuverability.*Modifier sets"; then
+    echo "PASS  every recorded config is in a group the settings app shows (the modifier set and the effect input among them)"
+else echo "FAIL  a recorded config is in a group the settings app doesn't show"; echo "$GRP" | grep "NO GROUP" | head -5; echo "$GRP" | tail -1; STATUS=1; fi
 # local_loadouts (on by default): the stand-in's save wrote loadouts.txt with the three good records and not the bad one
 L="$B/loadouts.txt"
 if [ -f "$L" ] && grep -q "^ship Rebel_Flex_Loadout 00050000 00050001" "$L" && grep -q "^pilot Rebel_pilot_loadout 00070000" "$L" \

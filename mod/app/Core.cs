@@ -535,7 +535,7 @@ namespace SwsSettings
         public static readonly string[] SystemOrder = { "Fleet Battles", "Dogfight", "Size", "Movement", "Power", "Shields", "Hull", "Primary weapons",
             "Aux and countermeasures", "Turret weapons", "Laser projectiles", "Missiles and explosions", "Engine components",
             "Hull components", "Shield components", "Damage sections", "Subsystems", "Weak points", "Turrets", "Engine wash",
-            "Damage over time", "Damage to capital ships", "Other" };
+            "Damage over time", "Damage to capital ships", "Modifier sets", "Effect inputs", "Other" };
     }
 
     // server.ini beside the launcher (mod/release/server.ini): the active profile and host/join settings

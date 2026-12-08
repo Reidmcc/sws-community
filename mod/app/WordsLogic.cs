@@ -87,7 +87,10 @@ namespace SwsSettings
                     string t = TypePrefixes.FirstOrDefault(x => low.StartsWith(x, StringComparison.Ordinal)) ?? low;
                     full.Add(Phrase(part.Substring(0, t.Length)));
                     string tail = part.Substring(t.Length);
-                    if (tail.Length > 0 && !Abbrev.ContainsKey(tail.ToLowerInvariant())) { word = Phrase(tail); full.Add(word); rest.Add(word); }
+                    // the modifier sets' type is spelled two ways in the game ("...Config_" and "...Confg_"); the shared
+                    // prefix stops before both, and what is left of the word ("ig", "g") isn't part of the name
+                    bool spelling = t == "starshipattributemodifiersconf" && (tail.ToLowerInvariant() == "g" || tail.ToLowerInvariant() == "ig");
+                    if (tail.Length > 0 && !spelling && !Abbrev.ContainsKey(tail.ToLowerInvariant())) { word = Phrase(tail); full.Add(word); rest.Add(word); }
                     continue;
                 }
                 word = Phrase(part);
