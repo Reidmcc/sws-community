@@ -116,9 +116,26 @@ Two faults showed in the settings app, neither in the walker:
   `sws_settings_test <dir> --groups` now lists every config's group and fails on one the tree doesn't show, and the
   stand-in runs it.
 
+Pseudo had closed and reopened the app after that launch and still saw no new rows. Started fresh on the same files,
+that build of the app does list them (its own edit test finds the row), so what hid them then is not explained. They
+showed after the fixed app and the regenerated limits were installed.
+
+## Second launch (2026-12-07, 7:50 PM): the B-wing rotary cannon's penalty set to 0
+
+Log `server_20261207_195019`, profile Testing, the four values of `starshipweaponconfigls_chaingun_bwing` at 0.
+
+- The log shows them written as the config loaded, before the match: `-0.600000024 -> 0` four times at 19:50:30.4, no
+  failed write, no exception.
+- The flight record (`tools/observe_report.py`'s data; a ship whose weapon component has the 1.7 s pre-fire delay and
+  whose movement component sits beside it): the cannon fired for 4.3 s of the 12 s recorded. Peak pitch speed while
+  firing 0.303 against 0.320 while not; peak yaw 0.362 against 0.370. With a -0.6 penalty in force, turning while
+  firing would top out near 40% of the ship's rate.
+- That is one flight with no stock flight to set beside it: the first launch's record has no rotary cannon firing. It
+  fits the penalty being gone. A stock flight, firing while turning as hard as the ship will go, would make it a
+  measurement.
+
 ## Not known
 
-- No changed value from this half has been flown: the launch recorded and changed nothing.
 - Whether the game reads a modifier's value each time it applies it, or copies it when the weapon is built. If it
   copies, a value written after the ship exists won't take until the next spawn.
 - Behaviour of most of the specialised values: their tips are from names.
