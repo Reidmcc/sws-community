@@ -34,6 +34,20 @@ tools on the development PC's two copies.
   default), the new exes can be moved, which the old ones couldn't. The mod then hooks nothing and its log says "ABORT: exe
   base"; on the EA app's copy only after two minutes of waiting.
 
+- **Easy Anti-Cheat is still there.** Steam's file list for the new build (manifest 3576898104208173736) has the same 32
+  files under `EasyAntiCheat` as the old one. What it dropped is the entries for the bare folders (`Data`, `Patch`,
+  `scripts` and `EasyAntiCheat` alike), which a site comparing the lists can show as folders removed. Two of the files are
+  new, `Certificates/game.bin` (on the EA app's copy too) and Steam's install script, and Steam still starts the game
+  through `starwarssquadrons_launcher.exe`. Whether its service still runs a session was not tested.
+- **About 2,800 functions left Denuvo's section** for the game's ordinary code: the old exe had 192,017 functions in its own
+  sections and 2,821 in the protection's, the new one 194,853 and none. Not read yet. `inventory-unlocks.md` marks
+  several things as "probably in protected code" that can be looked for now.
+- **The Steam exe no longer imports `SteamAPI_RestartAppIfNecessary`**, only `SteamAPI_Init`. `steam_api64.dll` still names
+  `SteamAppId` (the environment variable) beside `steam_appid.txt`, so the launcher may be able to pass the app id itself.
+  Not tried.
+- **It starts faster** (from the DLL's load to the main loop, one start each, development PC): Steam 7.6 s before, 0.2 s
+  after; the EA app's copy 13.3 s before, 2.2 s after.
+
 ## What the mod needed
 
 A table of addresses for each new exe (`tools/ea_map/README.md`), and `game_build.h` knowing four builds where it knew
@@ -55,7 +69,10 @@ bytes, and all 346 of `config_types.h`'s fields at their offsets. No class in ei
   hooked 1.8 s after load. The game's main loop was created 0.4 s later, where the old build took about 7 s (Denuvo's
   start-up, presumably). The hooks have to be in before that, so the margin is smaller now; the poll is every millisecond.
 - Both logs: protocol `000f1673`, 53 loadouts from EA, no missing address, no hook refused, no exception.
-- **Not flown:** joining, on either copy; a Steam and an EA player in one match; any other profile.
+- **Steam and EA together:** the owner joined, on the EA app's copy, a match a friend hosted on an updated Steam copy
+  (15:23, in the match 5.5 s after the start). An attempt a minute and a half earlier came back to the menu; not looked
+  into (the host may not have been up).
+- **Not flown:** a Steam player joining an EA host; any other profile.
 
 To look for in a log: `game build: Steam, December 2026` (or `EA app, December 2026`), `all hooks
 installed`, no `WARNING: ... game addresses missing`, and `ruleset: ... protocol 000f1673 -> ...`. On the EA app's copy
