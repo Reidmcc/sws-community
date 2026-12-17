@@ -73,7 +73,7 @@ bytes, and all 346 of `config_types.h`'s fields at their offsets. No class in ei
   (15:23, in the match 5.5 s after the start), both on a customised Bomber Escort Fleet Battle (fingerprint 09299b44). An
   attempt a minute and a half earlier, on Default against that host, was turned away, as it should be.
 - **Without `steam_appid.txt`** (Steam, 16:38), with `SteamAppId=1222730` in the environment instead: signed in to EA, its
-  loadouts in, into the lobby. The launcher sets it now.
+  loadouts in, into the lobby. The launcher sets it now, flown the same way at 16:56 (the file gone from the game folder).
 - **With the internet unplugged** (Steam, 16:35): the main menu, the mod's unlocks in, then the game's failed-to-connect
   error; the auto-start's 30 s fallback then put it in the lobby. Only the default loadouts: the mod lays saved ones over
   EA's records, and there were none. The game's error event names its own reason offline (`d012c15b`, status 3), where an
