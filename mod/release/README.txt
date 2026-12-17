@@ -16,6 +16,11 @@ Before you start (please read)
   sws_check.exe and attach its report to a new issue on the project page. It changes nothing: it reads the game's exe,
   and for the EA app's copy the EA app's log, from which it takes only this game's licence ids, times and error texts.
   Read the report before you post it.
+- Let Steam or the EA app update the game first. On December 17, 2026 both updated it, and the update changed the game's
+  own network version number: an updated player and one who hasn't updated can't join each other, with or without the
+  mod. This release of the mod is for the updated game (it still knows the one from before);
+  v0.8.1 and older run only on the game from before the update.
+  Everyone in a match needs the updated game and the same release of the mod.
 - The EA app's copy has been supported since v0.5.0, when it was tested in a custom match vs AI with the mod's
   unlocks, loadouts and creep settings working. What has been added since is built for it too, but has mostly been
   flown on Steam's copy only. Please tell us how it goes.

@@ -44,11 +44,13 @@ runs (an early-bird APC), and resumes it. The DLL installs a set of small detour
 ASLR), each checked byte for byte against the analysed build before anything is patched. If any check fails, it patches
 nothing. Settings come from `server.ini` and `rules.ini` beside the DLL. Logs go to a `logs` folder beside it.
 
-The EA app's copy is the same game code, linked differently, so nearly every address moves. The DLL tells the builds
-apart by the exe's header and looks each address up in that build's table (`mod/build_ea.h`, with the evidence for each
-entry; `tools/ea_map/README.md` explains how it was made). That exe is encrypted on disk, and its wrapper checks the
-decrypted code before starting the game, so there the hooks go in when the wrapper hands over to the game, about five
-seconds in. The launcher gives it the environment the EA app would, and the running EA app licenses it.
+Four versions of the game are known: Steam's and the EA app's, each before and after the game's update of December 17,
+2026. They are the same game code linked differently, so nearly every address moves. The DLL tells them apart by the
+exe's header and looks each address up in that version's table (`mod/build_*.h`, with the evidence for each entry;
+`tools/ea_map/README.md` explains how they are made). An exe it doesn't know, it leaves alone. The EA app's exe is
+encrypted on disk, and its wrapper checks the decrypted code before starting the game, so there the hooks go in when the
+wrapper hands over to the game, a few seconds in. The launcher gives it the environment the EA app would, and the running
+EA app licenses it.
 
 ## Before you use it
 
@@ -68,6 +70,12 @@ seconds in. The launcher gives it the environment the EA app would, and the runn
   one Epic-only account: first with the id set by hand in `launch.ini`, into a match, then with no `launch.ini` and
   the launcher reading the id from the log, into the lobby. `sws_check.exe` reports the offer ids the log shows and which one the
   launcher takes.
+- **Update the game, and the mod with it.** On December 17, 2026 Steam and the EA app both updated Squadrons, the first
+  update in years: the same game, built again without its Denuvo copy protection. Two things follow. The mod needs v0.8.2
+  or later to run on the updated game; older releases say they don't know the exe and start nothing. And the update
+  changed the game's own network version number, so an updated player and one who hasn't updated can't join each other,
+  with or without the mod. Updated Steam and EA app copies carry the same number. The mod still runs on a copy from
+  before the update, and says so when it starts one.
 - **The EA app's copy is supported** (since v0.5.0): tested then in a custom match vs AI, with the mod's unlocks,
   loadouts and creep settings working. What has been added since is built for it too, but has mostly been flown on
   Steam's copy only. It needs the EA app running and signed in. A copy that was just installed or reinstalled has to
@@ -229,8 +237,9 @@ Windows, with Visual Studio 2022 Build Tools (C++). From `mod/`:
   templates in `mod/release/`. It needs `build/unlock_ids.txt`, generated from the game's data.
 
 - `build_server.bat` builds `sws_server.dll`, `sws_launch.exe`, `sws_check.exe`, the server test DLL and the stand-in
-  test target. `sws_check.exe` (issue #17) checks whether a copy of the game is the build the mod targets: it reads the
-  game's exe, compares its SHA-256 and the 16 bytes at each game address the mod uses (`mod/check_sites.h`, from
+  test target. `sws_check.exe` (issue #17) checks whether a copy of the game is a version the mod supports: it reads the
+  game's exe, compares its SHA-256 and header with the four versions in `mod/game_build.h` and, for Steam's version of
+  2020 or one it doesn't know, the 16 bytes at each game address the mod uses (`mod/check_sites.h`, from
   `tools/gen_check_sites.py`, stored as hashes), and writes `sws_check_report.txt` beside itself. Where the EA app is
   installed it also reads the EA app's own log and reports, for the lines about this game's licence: which offer id
   the EA app starts the game under, which one the game asked a licence for, and any licence error in the twenty
