@@ -792,9 +792,10 @@ namespace SwsSettings
         // ---------------------------------------------------------------------------------------------- rules page
         // The profile's yes/no rules: fixes for the game's exploits and for mistakes in its maps. Each is off by default, which
         // keeps the game as it shipped: players are used to its flaws, and keeping one is their choice.
-        // Extra countermeasures and auxiliaries ([extra_items]): items as rows, ships as columns. A cell shows "stock" (the ship
+        // Extra weapons and items ([extra_items]): items as rows, ships as columns. A cell shows "stock" (the ship
         // carries it), a tick (the profile gives it), nothing (it can be given), or a dash (it can't apply to that ship); a
         // click on an open cell toggles it. Text cells, not checkboxes, so they draw in the dark theme like the rest.
+        // A primary's row is one ship's own weapon: "stock" on that ship only, and it can't be taken away.
         void BuildExtraGrid()
         {
             var g = extraGrid;
@@ -805,17 +806,17 @@ namespace SwsSettings
             g.DefaultCellStyle = new DataGridViewCellStyle { BackColor = Theme.Panel, ForeColor = Theme.Text, SelectionBackColor = Theme.Panel, SelectionForeColor = Theme.Text, Alignment = DataGridViewContentAlignment.MiddleCenter };
             g.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle { BackColor = Theme.Back, ForeColor = Theme.Muted, Font = Theme.Small, Alignment = DataGridViewContentAlignment.MiddleCenter, WrapMode = DataGridViewTriState.True };
             g.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing; g.ColumnHeadersHeight = 44;
-            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "item", HeaderText = "", Width = 190, DefaultCellStyle = new DataGridViewCellStyle { Alignment = DataGridViewContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0) } });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "item", HeaderText = "", Width = 206, DefaultCellStyle = new DataGridViewCellStyle { Alignment = DataGridViewContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0) } });
             for (int s = 0; s < ExtraItems.Ships.Length; s++)
                 g.Columns.Add(new DataGridViewTextBoxColumn { Name = ExtraItems.Ships[s], HeaderText = ExtraItems.ShipNames[s], Width = 72, SortMode = DataGridViewColumnSortMode.NotSortable });
             g.Columns[0].SortMode = DataGridViewColumnSortMode.NotSortable;
-            bool? cm = null;
+            int kind = -1;
             foreach (var it in ExtraItems.All)
             {
-                if (cm != it.Countermeasure)   // a heading row for each kind
+                if (kind != it.Kind)   // a heading row for each kind
                 {
-                    cm = it.Countermeasure;
-                    int h = g.Rows.Add(it.Countermeasure ? "Countermeasures" : "Auxiliaries");
+                    kind = it.Kind;
+                    int h = g.Rows.Add(kind == 0 ? "Primary weapons" : kind == 1 ? "Countermeasures" : "Auxiliaries");
                     g.Rows[h].DefaultCellStyle = new DataGridViewCellStyle { BackColor = Theme.Back, ForeColor = Theme.Muted, Font = Theme.Bold, SelectionBackColor = Theme.Back, SelectionForeColor = Theme.Muted };
                 }
                 int r = g.Rows.Add(it.Name); g.Rows[r].Tag = it;
@@ -832,6 +833,7 @@ namespace SwsSettings
                 var it = g.Rows[e.RowIndex].Tag as ExtraItems.Item; if (it == null) return;
                 int ship = e.ColumnIndex - 1;
                 string list = profile.ExtraItems[ship];
+                if (it.Primary && ExtraItems.IsStock(ship, it)) return;   // a ship's own primary stays
                 if (ExtraItems.IsStock(ship, it))   // a stock item: take it away, or give it back
                 {
                     bool off = ExtraItems.Has(list, "-" + it.Id);
@@ -864,14 +866,16 @@ namespace SwsSettings
                     bool stock = ExtraItems.IsStock(s, it), no = !stock && ExtraItems.Impossible(s, it.Id);
                     bool given = !stock && ExtraItems.Has(list, it.Id), off = stock && ExtraItems.Has(list, "-" + it.Id);
                     // a stock item the ship must keep (the last two auxiliaries, the last countermeasure) is greyed
-                    bool kept = stock && !off && ExtraItems.StockLeft(s, list, it.Countermeasure) <= ExtraItems.MinStock(it.Countermeasure);
+                    bool kept = stock && !off && !it.Primary && ExtraItems.StockLeft(s, list, it.Countermeasure) <= ExtraItems.MinStock(it.Countermeasure);
                     cell.Value = off ? "removed" : stock ? "stock" : no ? "\u2014" : given ? "\u2713" : "";
                     cell.Style.ForeColor = off || given ? Theme.Changed : stock && !kept ? Theme.Text : Theme.Muted;
                     cell.Style.SelectionForeColor = cell.Style.ForeColor;
                     string ship = ExtraItems.ShipNames[s];
                     cell.ToolTipText = off ? "Taken away from the " + ship + "; click to give it back"
                         : kept ? "The " + ship + " has to keep at least " + (it.Countermeasure ? "one stock countermeasure" : "two stock auxiliaries")
+                        : stock && it.Primary ? "The " + ship + "'s own weapon"
                         : stock ? "The " + ship + " carries it; click to take it away"
+                        : no && it.Primary ? "Not for the " + ship + ": it's the other faction's, or the " + ship + " has its own weapon of this kind"
                         : no ? "Can't apply to the " + ship
                         : (given ? "Given to the " : "Click to give it to the ") + ship;
                 }
@@ -921,9 +925,10 @@ namespace SwsSettings
             }
             rule(playerCapShields, "Players' and bots' hits take down capital ships' shield bubbles, as in stock. Off, the shields ignore their hits.");
 
-            section("Extra countermeasures and auxiliaries", "Let a ship carry another ship's countermeasure or auxiliary: tick it, and that ship's hangar and briefing room offer it. " +
-                "Click a \"stock\" cell to take that item away from the ship: it leaves the hangar, and loadouts that carry it get a stock item instead. A ship keeps at least two stock auxiliaries and one stock countermeasure. " +
-                "It's the other ship's own item, with that ship's values, from a ship of the same faction where one has it. \"stock\" is what the ship carries already. " +
+            section("Extra weapons and items", "Let a ship carry another ship's primary weapon, countermeasure or auxiliary: tick it, and that ship's hangar and briefing room offer it. " +
+                "It's the other ship's own item, with that ship's values. \"stock\" is what the ship carries already. " +
+                "Primary weapons: each row is one ship's weapon, for the other ships of its faction that have no weapon of that kind (the B-wing's go to any Rebel ship). It fires from the borrowing ship's own cannons. " +
+                "Countermeasures and auxiliaries: from a ship of the same faction where one has it. Click a \"stock\" cell to take that item away from the ship: it leaves the hangar, and loadouts that carry it get a stock item instead. A ship keeps at least two stock auxiliaries and one stock countermeasure. " +
                 "The B-wing's Gyro/Aux Control Module needs its wings, the Beam Cannon, the Ion Beam and the Y-wing's Automatic Ion Cannon sit on their own ships' mounts, and the Defender's APS needs shields, so those can't be given. Part of the fingerprint.");
             BuildExtraGrid(); extraGrid.Margin = new Padding(0, 10, 0, 0); col.Controls.Add(extraGrid);
             extraClear = Theme.Button("Clear the grid", (s, e) => ClearExtraItems()); extraClear.Margin = new Padding(0, 8, 0, 0); col.Controls.Add(extraClear);

@@ -107,8 +107,16 @@ if [ -n "$LOG" ] && grep -q "\[extra_items\] tiefighter: 2 item(s) left out" "$L
    && grep -q "extra items: tiedefender's hangar also offers" "$LOG" \
    && grep -q "extra items: uwing's hangar no longer offers mine_laser_mine (its default auxiliary now tractor_beam), radar_jamming" "$LOG" \
    && grep -q "extra items: tieinterceptor keeps all its stock auxiliaries" "$LOG" \
-   && grep -q "loadouts: a uwing loadout holds an item uwing doesn't offer" "$LOG"; then
-    echo "PASS  extra items: the impossible items left out, the unknown one named, sources from stock lists, the Defender's additions, the U-wing's removals, the Interceptor's minimum and the resolver's default logged"
+   && grep -q "loadouts: a uwing loadout holds an item uwing doesn't offer" "$LOG" \
+   && grep -q "\[extra_items\] ywing: 4 item(s) left out" "$LOG" \
+   && grep -q "\[extra_items\] xwing: 1 item(s) left out" "$LOG" \
+   && grep -q "extra items: ywing's hangar also offers charge_cannon (awing's, primary), chain_gun (bwing's, primary), burst (xwing's, primary)" "$LOG" \
+   && grep -q "chain_gun (ywing's, primary; its weapon data wasn't filled in yet)" "$LOG" \
+   && grep -q "primaries: starship_xwing's primary lists 5 barrels now, its 4 in turn" "$LOG" \
+   && grep -q "primaries: starship_tiebomber's primary lists 6 barrels now, its 2 in turn, for the primaries it was given (weapon components, slot/equipment: barrels of list: slot 2/0: 2 of 2; slot 0/0: 2 of 2)" "$LOG" \
+   && grep -q "primaries: starship_uwing's primary lists 4 barrels now, its 2 in turn" "$LOG" \
+   && grep -q "its primary slot takes the default" "$LOG"; then
+    echo "PASS  extra items: the impossible items left out, the unknown one named, sources from stock lists, the Defender's additions, the U-wing's removals, the Interceptor's minimum, the primaries and their barrels, and the resolver's defaults logged"
 else echo "FAIL  the extra items log lines are missing"; STATUS=1; fi
 # players against capital ships ([rules] in StandIn.ini): the profile summary names both settings
 if [ -n "$LOG" ] && grep -q "players: their hits (and the vs-AI bots') do 40% damage to capital ship hulls" "$LOG" \
