@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The EA app build's address table covers the source
+      - name: Every build's address table covers the source
         shell: bash
         run: python tools/check_build_ea.py
 

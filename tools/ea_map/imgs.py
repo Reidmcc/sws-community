@@ -1,12 +1,20 @@
-# The two images the EA map compares: the Steam exe (work/starwarssquadrons.exe, a copy of the install) and the EA
-# build's decrypted image (work/ea/ea_image.bin, captured by sws_dump.dll). Both stay out of the repo (work/ is ignored);
-# SWS_WORK names the folder when it isn't the main checkout's. The map's intermediate results live in work/ea/results.
+# The two images a build's map compares: the reference, the Steam exe of 2020 that the mod's source names its addresses by
+# (work/starwarssquadrons.exe, a copy of the install), and the target build's image as it sits in memory. SWS_BUILD names
+# the target (default ea). Both stay out of the repo (work/ is ignored); SWS_WORK names the folder when it isn't the main
+# checkout's. The map's intermediate results live beside the target's image.
 import mmap, os, pickle, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pemap import PE
 
 WORK = os.environ.get('SWS_WORK', r'E:\sws_community\work')
-RESULTS = os.path.join(WORK, 'ea', 'results')
+# target build: its image, the folder for its map
+BUILDS = {
+    'ea': ('ea/ea_image.bin', 'ea/results'),                              # the EA app's, September 2021 (captured)
+    'steam2026': ('steam_dec2026/image.bin', 'steam_dec2026/results'),    # Steam's, December 2026 (flat_image.py)
+    'ea2026': ('ea_dec2026/image.bin', 'ea_dec2026/results'),             # the EA app's, December 2026 (captured)
+}
+BUILD = os.environ.get('SWS_BUILD', 'ea')
+IMAGE, RESULTS = (os.path.join(WORK, *p.split('/')) for p in BUILDS[BUILD])
 BASE = 0x140000000
 
 
@@ -22,7 +30,7 @@ class Steam:
 
 
 class Dump:
-    def __init__(self, path=os.path.join(WORK, 'ea', 'ea_image.bin')):
+    def __init__(self, path=IMAGE):
         self.f = open(path, 'rb')
         self.m = mmap.mmap(self.f.fileno(), 0, access=mmap.ACCESS_READ)
 

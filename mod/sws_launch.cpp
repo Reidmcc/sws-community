@@ -129,7 +129,7 @@ static void list_games() {
     }
 }
 
-// Which build an exe is, from its PE header (game_build.h): Steam, the EA app's, or one the mod has no addresses for.
+// Which build an exe is, from its PE header (game_build.h): one the mod knows, or one it has no addresses for.
 static GameBuild exe_build(const wchar_t* exe) {
     HANDLE f = CreateFileW(exe, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) return BUILD_UNKNOWN;
@@ -279,15 +279,19 @@ static int run(int argc, wchar_t** argv) {
     // the mod's own DLL only goes into a build it has addresses for (it would hook nothing anyway); another --dll (the
     // stand-in test's, or sws_dump.dll, made for capturing a new build) is the caller's choice
     if (!showEnv && !_wcsicmp(dllName, L"sws_server.dll") && exe_build(target) == BUILD_UNKNOWN) {
-        wprintf(L"%ls isn't a build of the game the mod knows: neither the Steam build nor the EA app build it supports.\n"
-                L"Run sws_check.exe beside this program to see what this copy is, and report it in a new issue on the project page.\n"
-                L"Nothing was started.\n", target);
+        wprintf(L"%ls isn't a version of the game this mod knows. The game may have been updated since this release of the mod:\n"
+                L"look for a newer release on the project page. If there is none, run sws_check.exe beside this program to see what\n"
+                L"this copy is, and report it in a new issue there. Nothing was started.\n", target);
         return 1;
     }
     if (showEnv) {
         if (ea) set_ea_environment(target, true); else wprintf(L"%ls is not the EA app's copy; no EA environment.\n", target);
         return 0;
     }
+    const GameBuild exeBuild = exe_build(target);
+    if (exeBuild != BUILD_UNKNOWN && !kBuilds[exeBuild].current)
+        wprintf(L"Note: this copy of the game is from before its update of December 17, 2026. It can't play with updated copies: let %ls update it.\n",
+                ea ? L"the EA app" : L"Steam");
     if (ea && !ea_app_listening()) {
         wprintf(L"This is the EA app's copy of the game, and the EA app isn't running (nothing on 127.0.0.1:3216).\n"
                 L"Start the EA app, sign in, and run this again. Nothing was started.\n");
