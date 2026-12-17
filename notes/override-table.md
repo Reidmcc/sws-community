@@ -140,7 +140,7 @@ Each table has a message handler at +0x50 (server 0x1415b9dc0, client 0x1415bcec
 Why the client's table stays empty in a mod session is NOT KNOWN. Nor is whether it is empty in the unmodded game's
 own solo matches, which the mod can't log.
 
-## What that meant for the mod, through v0.8.1 (before the change described further down)
+## What that meant for the mod, through v0.8.2 (before the change described further down)
 
 - The settings app shows the disk's value as the game's own for these 45, and a match uses a mix.
 - A profile's value on one of them takes where the client's side decides (boost speed did) and not where the
@@ -181,12 +181,18 @@ own solo matches, which the mod can't log.
 - `tools/gen_limits.py` pools the file's values with the recorded ones, so no live value can fall outside a limit.
   Four limits widen.
 - "Version 4.2 Base" (`mod/release/profiles/`): the same 53 keys at the files' values.
-- Cost: `Default` no longer has fingerprint 0, so this version and v0.8.1 don't connect to each other on any profile.
+- Cost: `Default` no longer has fingerprint 0, so this version and v0.8.2 or earlier don't connect to each other on any profile.
 
 Stand-in: the file's values under the profile's (one applied, one beaten by the profile, one left to a bot's rule,
 one axis of a Vec3 modifier), none passed to the bot, the fingerprint agreed with the app, and ten table values of
 five kinds brought to the data while two ids with no config are left. Four deliberate breaks, each failing it.
-NOT FLOWN.
+
+Flown 2026-12-17 (server_20261217_165637, the updated Steam game, hosting, Default, fingerprint 93274cc4): Pseudo's
+Defender launched with 4 missiles instead of 6. EA's data still arrives on the updated game: 12,318 bytes, version 9,
+the same 27 ids and 45 lists. In the lobby the sync found 51 of its 53 numbers already equal and two configs not loaded
+yet; in the match all 53 equal, none to set, as it should be on Default, since the data holds the live values by then.
+So `table_sync` itself has not yet had anything to overwrite in a real match: that needs a profile that changes one of
+the 45. The client's table stayed empty, as before.
 
 ## Not known
 

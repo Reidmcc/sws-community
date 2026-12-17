@@ -108,7 +108,7 @@ Or by hand (server.ini, open it in Notepad):
 - THE LIVE BALANCE: the game's last balance changes never reached its files. live_balance.ini holds them (45 values),
   and the mod applies them under every profile: a value your profile sets wins. The settings app shows them as the
   game's own values, with the files' value beside each. Don't edit the file: everyone in a match needs the same
-  one, so a player on v0.8.1 or earlier can't join a match on this version, or the other way round. Update together.
+  one, so a player on v0.8.2 or earlier can't join a match on this version, or the other way round. Update together.
   More: docs/live-balance.md on the project page.
 
 

@@ -4,7 +4,7 @@ Everyone in a match must use the same profile.
 
 A fingerprint of the profile, made from the rules plus every value (normalized), is part of the network version. So players on different profiles are refused at connect. The log's `profile:` line shows it, and the settings app shows it in its header, computed the same way.
 
-`profile=Default` is built in: no rules and no changes of your own. It plays with [the live game's balance](live-balance.md), 45 values from `live_balance.ini` that are part of the fingerprint, so it no longer has the game's own network version and doesn't connect to v0.8.1 or earlier.
+`profile=Default` is built in: no rules and no changes of your own. It plays with [the live game's balance](live-balance.md), 45 values from `live_balance.ini` that are part of the fingerprint, so it no longer has the game's own network version and doesn't connect to v0.8.2 or earlier.
 
 With no `profile=` line, the older `rules.ini` is read instead. Missing rules count as on.
 

@@ -46,7 +46,7 @@ The live values are part of the [fingerprint](profiles.md), like a profile's own
 
 - Everyone in a match needs the same `live_balance.ini`. A release ships one; don't edit it. To change a value, set
   it in a profile.
-- **A player on v0.8.1 or earlier can't join a match hosted with this version, and the other way round, on any
+- **A player on v0.8.2 or earlier can't join a match hosted with this version, and the other way round, on any
   profile.** Their games would use different numbers, and the mod refuses the connection on purpose. Update
   together.
 - Without the file, the mod uses the files' values and says so in its log.
@@ -59,8 +59,10 @@ The live values are part of the [fingerprint](profiles.md), like a profile's own
   game's downloaded copy brought to the data for each kind of value.
 - Read from the game's code: where the game applies its downloaded values, and the layout the mod writes them in.
 
-Not yet flown: a match on this version. The first flights to make are a Defender's missile count (4, with 4 on the
-server), a B-wing's shields and boost speed with a profile that changes them, and the same from a joiner's side.
+Flown (2026-12-17, on the updated game, Steam, hosting, the Default profile): a Defender launched with 4 missiles, where
+the game without this gives 6, and the mod's log showed EA's downloaded copy and the config data agreeing on all 45
+values. Not yet flown: a profile that changes one of the 45 (a B-wing's shields and boost speed are the ones to try),
+Version 4.2 Base, a joiner's side, and the EA app's copy.
 Which half of the game decides each of the 45 values is known for three of them only, which is why the mod gives
 both halves the same number.
 
