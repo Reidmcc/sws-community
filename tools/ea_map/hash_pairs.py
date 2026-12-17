@@ -29,6 +29,7 @@ def read_fn(img, b, e):
             else: out.append(('T', t)); op = 'T'
         elif '0x' in op: op = BIG.sub('X]', op)
         h.update((mn + op + ';').encode())
+    h.update(b'%d' % (e - b))     # the length too: the disassembler stops at a switch table's first undecodable byte
     return h.digest(), out
 
 
@@ -59,6 +60,11 @@ for s, e in ok.items():
         elif t in ok:
             if ok[t] == u: agree += 1
             else: disagree += 1
+# A pair whose callers disagree about where it went is no evidence: copies of one template can be told apart by nothing
+# else. Drop it, so the generator has to find the address another way or stop.
+dropped = [s for s, e in ok.items() if s in callev and set(callev[s]) != {e}]
+for s in dropped: del ok[s]
+print('pairs dropped because their callers point elsewhere: %d' % len(dropped))
 print('functions: %d in the Steam build, %d here; same content in both: %d' % (len(fs), len(fe), sum((ca & cb).values())))
 print('paired: %d -> %d; content pairs that contradict the earlier passes: %d' % (before, len(ok), clash))
 print('branch targets of the added pairs: agree %d, disagree %d' % (agree, disagree))

@@ -34,7 +34,8 @@ differ (the mod's source already carries the 2020 Steam ones).
 4. `map_sites.py`: extends the verified set through call targets and a second pass that allows switch tables
    (`verified_all.pkl`; about 174,000 functions for the 2021 EA build).
 5. `hash_pairs.py` (the 2026 builds): pairs the rest by content, wherever the linker put them, and collects where every
-   paired function's calls went (`callev.pkl`). About 167,000 functions, with no contradictions.
+   paired function's calls went (`callev.pkl`). A pair whose callers point elsewhere is dropped. About 166,000 to 167,000
+   functions.
 6. `tools/gen_build_ea.py --build <name>`: every address the source names, with evidence, strongest first (its docstring lists the
    kinds). It stops at any address without evidence or with contradicting evidence. The functions the alignment
    missed or that EA rebuilt are checked by hand and listed in its `HAND` table (`--missing` lists what still needs

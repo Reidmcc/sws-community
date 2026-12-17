@@ -18,10 +18,10 @@ tools on the development PC's two copies.
   sections have a linker's ordinary names. The EA app's exe keeps EA's own licence wrapper (the `.ooa` section,
   `Activation64.dll`), and its code and data sections are still encrypted on disk. ("Denuvo" still occurs in it, in
   the names of two Origin SDK calls; the old EA exe has those too.)
-- **The game's code is the same**, built again on 2026-12-08 (`Engine.BuildInfo.dll`: "IncomShipping", built by
-  "builder"). Of the old Steam exe's 194,838 functions, 192,476 have a twin in the new one with the same instructions
-  once relocated fields are masked. The handful looked at among the rest differ in table addresses and in the compiler's
-  choice of registers. The rest were not looked at one by one. Both exes gained 15 functions.
+- **The game's code is the same, as far as looked**, built again on 2026-12-08 (`Engine.BuildInfo.dll`: "IncomShipping", built by
+  "builder"). Of the old Steam exe's 194,838 functions, 192,462 have a twin in the new one with the same instructions
+  once relocated fields are masked. The handful looked at among the rest differ in table addresses, and one of the mod's
+  hook sites (`starship-direct-hit`) in how the compiler spots a method it has inlined. The rest were not looked at. Both exes gained 15 functions.
 - **The data is the same** apart from 101 of 97,444 assets on Steam against an index of 2026-10-19: by their names art,
   textures, sound and level dressing, none of them a ship's or a weapon's stats. Not decoded one by one. The
   two new copies differ from each other in 8, all of the tutorial's trading post.
@@ -29,20 +29,35 @@ tools on the development PC's two copies.
   differs (WrongProtocolVersion), so copies from before and after the update can't join each other. Our logs show both old
   builds sending 625524 (`00098b74`); the new copies both hold 988787 (`000f1673`).
 - **Still no ASLR.** The new exes have a relocation table, which the old ones lacked, but not the flag that lets Windows
-  use it, so the addresses stay fixed. The mod checks the base before it hooks.
+  use it, so the addresses stay fixed. The mod checks the base before it hooks. One
+  difference: with Windows' "Force randomization for images (Mandatory ASLR)" switched on (Exploit protection; off by
+  default), the new exes can be moved, which the old ones couldn't. The mod then hooks nothing and its log says "ABORT: exe
+  base"; on the EA app's copy only after two minutes of waiting.
 
 ## What the mod needed
 
 A table of addresses for each new exe (`tools/ea_map/README.md`), and `game_build.h` knowing four builds where it knew
-two. All 197 addresses the source names have a place in both, and every hook site's first bytes are as in the 2020 build,
+two. All 196 addresses the source names, and one jump target the generator adds, have a place in both, and every hook site's first bytes are as in the 2020 build,
 except the one the EA builds have always compiled differently (`error-event`). Nothing else in the mod depends on the build.
 
 A release before this one refuses the new exes and starts nothing (its launcher says it doesn't know the build), and its
 DLL would hook nothing in them.
 
-## Flown
+## Checked by a second reader (2026-12-17)
 
-Nothing yet. To look for in the log: `game build: Steam, December 2026` (or `EA app, December 2026`), `all hooks
+With their own scripts and masking, not the repo's tools: all 197 entries of both tables confirmed, every hook's stolen
+bytes, and all 346 of `config_types.h`'s fields at their offsets. No class in either new build has a changed field list.
+
+## Flown (2026-12-17, the test package of a101ab5, as host, Default profile)
+
+- **Steam**, 14:58 to 15:01: hooked at load, straight into the lobby, into the match and back to the menu.
+- **The EA app's copy** (an Epic purchase), 15:01 to 15:04: the same. Its wrapper still fills the import table last:
+  hooked 1.8 s after load. The game's main loop was created 0.4 s later, where the old build took about 7 s (Denuvo's
+  start-up, presumably). The hooks have to be in before that, so the margin is smaller now; the poll is every millisecond.
+- Both logs: protocol `000f1673`, 53 loadouts from EA, no missing address, no hook refused, no exception.
+- **Not flown:** joining, on either copy; a Steam and an EA player in one match; any other profile.
+
+To look for in a log: `game build: Steam, December 2026` (or `EA app, December 2026`), `all hooks
 installed`, no `WARNING: ... game addresses missing`, and `ruleset: ... protocol 000f1673 -> ...`. On the EA app's copy
 also `the game has started; hooked after N ms`: the wrapper's last step before the game runs, filling the import table,
 is the trigger, and whether the new wrapper still works that way shows only there.

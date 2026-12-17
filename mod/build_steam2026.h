@@ -66,7 +66,7 @@ static const BuildAddr kSteam2026Addrs[] = {
     { 0x1415fa310ull, 0x14181b960ull },   // code: verified function +0x0
     { 0x141617a00ull, 0x14177e650ull },   // code: verified function +0x0
     { 0x141680fb0ull, 0x1417e8db0ull },   // code: verified function +0x0
-    { 0x14168a8b0ull, 0x1417f26b0ull },   // code: same size and code but one compare's registers (next closest 2% alike); 11 targets agree, none disagree
+    { 0x14168a8b0ull, 0x1417f26b0ull },   // code: same size and code but for how it spots the method it has inlined: by the method's address, where 2020 compared the vtable (next closest 2% alike); 11 targets agree, none disagree
     { 0x14169cf00ull, 0x141804f30ull },   // code: verified function +0x0
     { 0x1416a7cf0ull, 0x14180fd40ull },   // code: verified function +0x0
     { 0x1416a87c0ull, 0x141810810ull },   // code: verified function +0x0

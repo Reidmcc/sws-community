@@ -121,12 +121,14 @@ HAND_EA = {
 }
 # The December 2026 builds (checked 2026-12-17, tools/ea_map/nearest.py: the closest function in the whole exe).
 HAND = {"ea": HAND_EA, "steam2026": {
-    0x14168a8b0: (0x1417f26b0, "same size and code but one compare's registers (next closest 2% alike); 11 targets agree, none disagree"),
+    0x14168a8b0: (0x1417f26b0, "same size and code but for how it spots the method it has inlined: by the method's "
+                               "address, where 2020 compared the vtable (next closest 2% alike); 11 targets agree, none disagree"),
 }, "ea2026": {
     # "as in 2021": the same instructions as the function build_ea.h gives for it, which has flown
     0x1412d43d0: (0x1412dba80, "as in 2021 (145 of 145 instructions before its switch table); 11 targets agree, none disagree"),
     0x1412df8a0: (0x1412e6c30, "entry only, as in 2021 (1,336 of 1,336 instructions before its switch table)"),
-    0x14168a8b0: (0x1417f6fb0, "same size and code but one compare's registers (next closest 3% alike); 11 targets agree, none disagree"),
+    0x14168a8b0: (0x1417f6fb0, "same size and code but for how it spots the method it has inlined: by the method's "
+                               "address, where 2020 compared the vtable (next closest 3% alike); 11 targets agree, none disagree"),
     0x14169cf00: (0x1418097f0, "entry only, as in 2021 (284 of 284 instructions); 24 targets agree, none disagree"),
     0x1418fddfd: (0x1416f819e, "return address of EA's inventory reply's call to the presets setter 0x1416eaf90, checked to be "
                                "that call; as in 2021 (823 of 823 instructions, the same offset)"),
@@ -380,7 +382,10 @@ def resolve(lits):
     vt_lits = [a for a in lits if a in (0x1433fa218, 0x1433fa240)]
     for a in sorted(lits):
         if a in RANGE: table[a] = RANGE[a][0], "range: " + RANGE[a][1]; continue
-        if a in HAND: table[a] = HAND[a][0], "code: " + HAND[a][1]; continue
+        if a in HAND:
+            c = called(a)
+            if c and c[0] != HAND[a][0]: sys.exit("%x: HAND says %x, but paired functions call it at %s" % (a, HAND[a][0], c))
+            table[a] = HAND[a][0], "code: " + HAND[a][1]; continue
         if a in IMPORTS:
             dll, what, name = IMPORTS[a]
             if not steam_import(a, what): sys.exit("%x is not %s!%s in the Steam exe" % (a, dll, name))

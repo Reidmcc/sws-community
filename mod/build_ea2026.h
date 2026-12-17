@@ -66,7 +66,7 @@ static const BuildAddr kEa2026Addrs[] = {
     { 0x1415fa310ull, 0x141820200ull },   // code: verified function +0x0
     { 0x141617a00ull, 0x141782eb0ull },   // code: verified function +0x0
     { 0x141680fb0ull, 0x1417ed6b0ull },   // code: verified function +0x0
-    { 0x14168a8b0ull, 0x1417f6fb0ull },   // code: same size and code but one compare's registers (next closest 3% alike); 11 targets agree, none disagree
+    { 0x14168a8b0ull, 0x1417f6fb0ull },   // code: same size and code but for how it spots the method it has inlined: by the method's address, where 2020 compared the vtable (next closest 3% alike); 11 targets agree, none disagree
     { 0x14169cf00ull, 0x1418097f0ull },   // code: entry only, as in 2021 (284 of 284 instructions); 24 targets agree, none disagree
     { 0x1416a7cf0ull, 0x1418145e0ull },   // code: verified function +0x0
     { 0x1416a87c0ull, 0x1418150b0ull },   // code: verified function +0x0
