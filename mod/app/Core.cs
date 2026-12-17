@@ -566,11 +566,15 @@ namespace SwsSettings
         public const double WithinSeconds = 120;   // a game that ran longer than this didn't fail to start
 
         // from the launcher's output for the start: "EA app copy: content <id>, offer <offer> (<why>), ..."
+        // The game as updated in December 2026 runs whichever offer is named, though the EA app still logs that it found no
+        // entitlement; there the launcher says so, and a quick end is the player's own (2026-12-17: the popup came up after
+        // a normal quit). Then there is nothing to ask about.
         public static bool Named(string launchOutput, out string offer, out string content)
         {
             var m = Regex.Match(launchOutput ?? "", @"EA app copy: content (\d+), offer ([A-Za-z0-9.:_-]+) \(");
-            offer = m.Success ? m.Groups[2].Value : null; content = m.Success ? m.Groups[1].Value : null;
-            return m.Success;
+            bool matters = m.Success && !launchOutput.Contains("doesn't close over the offer named");
+            offer = matters ? m.Groups[2].Value : null; content = matters ? m.Groups[1].Value : null;
+            return matters;
         }
         // The popup's text, or null where the EA app didn't refuse the offer this start named. `report` is the
         // launcher's --show-ea-offer output afterwards; `startedUtc` when the start was asked for.

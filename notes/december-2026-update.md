@@ -43,8 +43,8 @@ tools on the development PC's two copies.
   sections and 2,821 in the protection's, the new one 194,853 and none. Not read yet. `inventory-unlocks.md` marks
   several things as "probably in protected code" that can be looked for now.
 - **The Steam exe no longer imports `SteamAPI_RestartAppIfNecessary`**, only `SteamAPI_Init`. `steam_api64.dll` still names
-  `SteamAppId` (the environment variable) beside `steam_appid.txt`, so the launcher may be able to pass the app id itself.
-  Not tried.
+  `SteamAppId` (the environment variable) beside `steam_appid.txt`, so the launcher can pass the app id itself
+  (it does now, see Flown).
 - **It starts faster** (from the DLL's load to the main loop, one start each, development PC): Steam 7.6 s before, 0.2 s
   after; the EA app's copy 13.3 s before, 2.2 s after.
 
@@ -70,9 +70,19 @@ bytes, and all 346 of `config_types.h`'s fields at their offsets. No class in ei
   start-up, presumably). The hooks have to be in before that, so the margin is smaller now; the poll is every millisecond.
 - Both logs: protocol `000f1673`, 53 loadouts from EA, no missing address, no hook refused, no exception.
 - **Steam and EA together:** the owner joined, on the EA app's copy, a match a friend hosted on an updated Steam copy
-  (15:23, in the match 5.5 s after the start). An attempt a minute and a half earlier came back to the menu; not looked
-  into (the host may not have been up).
-- **Not flown:** a Steam player joining an EA host; any other profile.
+  (15:23, in the match 5.5 s after the start), both on a customised Bomber Escort Fleet Battle (fingerprint 09299b44). An
+  attempt a minute and a half earlier, on Default against that host, was turned away, as it should be.
+- **Without `steam_appid.txt`** (Steam, 16:38), with `SteamAppId=1222730` in the environment instead: signed in to EA, its
+  loadouts in, into the lobby. The launcher sets it now.
+- **With the internet unplugged** (Steam, 16:35): the main menu, the mod's unlocks in, then the game's failed-to-connect
+  error; the auto-start's 30 s fallback then put it in the lobby. Only the default loadouts: the mod lays saved ones over
+  EA's records, and there were none. The game's error event names its own reason offline (`d012c15b`, status 3), where an
+  online start begins with `8ec30718`, status 6.
+- **A wrong offer id no longer stops the EA app's copy** (15:43 and 15:47, `ea_offer=` naming one the account doesn't hold):
+  the EA app logged "could not find entitlement" and the game ran. The updated game no longer asks the EA app for a licence
+  by that id at all (no "Requesting license" line since the update). EA's wrapper is still there, on an account that owns
+  the game, so this says nothing about starting without owning it.
+- **Not flown:** a Steam player joining an EA host.
 
 To look for in a log: `game build: Steam, December 2026` (or `EA app, December 2026`), `all hooks
 installed`, no `WARNING: ... game addresses missing`, and `ruleset: ... protocol 000f1673 -> ...`. On the EA app's copy

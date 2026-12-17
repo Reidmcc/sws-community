@@ -51,7 +51,7 @@ It only observes. It reads movement values and writes them to `E:\sws_community\
 It doesn't change how the game behaves, and nothing is written to the game folder.
 
 ## Start the game WITHOUT EasyAntiCheat
-1. Steam running; `steam_appid.txt` still in the game folder (from Test 0).
+1. Steam running; `steam_appid.txt` still in the game folder (from Test 0; not needed since the December 2026 update, the launcher passes the id).
 2. Start `E:\SteamLibrary\steamapps\common\STAR WARS Squadrons\starwarssquadrons.exe` **directly**.
    **Not** Steam's Play button: that goes through the EasyAntiCheat launcher, and injecting into a
    game EAC is watching is exactly what EAC exists to catch. The injector refuses if it sees EAC, but
