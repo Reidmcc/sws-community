@@ -1,25 +1,34 @@
-"""Generate mod/build_ea.h: the EA app build's address for every game address the mod's source names, and the bytes the
-mod expects there where they differ from the Steam build's.
+"""Generate a build's address table: the address, in that build, of every game address the mod's source names, and the
+bytes the mod expects there where they differ from the reference build's.
 
-The mod's source names game addresses as the Steam build's (the build it was analysed on); at run time G(a) gives the
-running build's address (mod/game_build.h). The EA app's exe is encrypted on disk, so this works from its decrypted
-image (work/ea/ea_image.bin, captured once by sws_dump.dll) and the function map between the builds that
-tools/ea_map builds from it (work/ea/results; see tools/ea_map/README.md). Every address gets evidence, strongest first:
+The mod's source names game addresses as the 2020 Steam build's (the build it was analysed on); at run time G(a) gives
+the running build's address (mod/game_build.h). Each table comes from that build's image as it sits in memory and the
+function map between it and the 2020 Steam exe, both made by tools/ea_map (see tools/ea_map/README.md):
 
-  range    a bound the mod compares pointers against in its logging, set from the EA build's section layout
-  import   a slot of the game's own import table, found by the function address the wrapper wrote there
+  ea         the EA app's build of September 2021       -> mod/build_ea.h
+  steam2026  Steam's build of December 2026             -> mod/build_steam2026.h
+  ea2026     the EA app's build of December 2026        -> mod/build_ea2026.h
+
+Every address gets evidence, strongest first:
+
+  range    a bound the mod compares pointers against in its logging, set from the build's section layout
+  import   a slot of the game's own import table, found by its name, or by the function address the wrapper wrote there
   code     inside a function the map verified instruction by instruction (same offset), or one checked by hand
+  call     a function the map has no pair for, where every paired function that calls it agrees on its place, and its
+           first instructions are alike
+  leaf     a function with no unwind entry, its masked bytes at the place the paired functions on both sides give
   vtentry  a function with no unwind entry, read from the matching slot of an already mapped vtable
   type     a ClassInfo, confirmed by its type name (ClassInfo +0 -> type data +0 -> the name)
   vtable   a vtable, confirmed by its entries mapping through verified functions
   ref      data that verified code references, every reference agreeing
 
-Anything without evidence stops the generator. Expected bytes: for each hook site and byte check in the source, the EA
-bytes at the mapped address; where they differ, they are written out, after checking that a hook's stolen bytes are still
-whole instructions with no RIP-relative operand or relative branch (the trampoline copies them as they are).
+Anything without evidence stops the generator. Expected bytes: for each hook site and byte check in the source, the
+build's bytes at the mapped address; where they differ, they are written out, after checking that a hook's stolen bytes
+are still whole instructions with no RIP-relative operand or relative branch (the trampoline copies them as they are).
 
-Usage: .venv/Scripts/python.exe tools/gen_build_ea.py
+Usage: .venv/Scripts/python.exe tools/gen_build_ea.py [--build ea|steam2026|ea2026] [--missing]   (default ea)
 """
+import argparse
 import bisect
 import collections
 import ctypes
@@ -32,11 +41,25 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(HERE, "ea_map"))
-from imgs import BASE, RESULTS, Dump, Steam, load, sections  # noqa: E402
+_ap = argparse.ArgumentParser(); _ap.add_argument("--build", default=os.environ.get("SWS_BUILD", "ea"))
+_ap.add_argument("--missing", action="store_true", help="list every address without evidence, and write nothing")
+ARGS = _ap.parse_args(); BUILD = ARGS.build
+os.environ["SWS_BUILD"] = BUILD              # imgs.py picks the image and the map by it
+from imgs import BASE, RESULTS, WORK, Dump, Steam, load, sections  # noqa: E402
+from pemap import PE  # noqa: E402
 import capstone  # noqa: E402
 
 SOURCES = [os.path.join(PROJECT, "mod", "sws_probe.cpp"), os.path.join(PROJECT, "mod", "config_types.h")]
-OUT = os.path.join(PROJECT, "mod", "build_ea.h")
+# output file, the prefix of its tables' names, what the file says it was made from, and the sections that hold the
+# vtables and ClassInfos (first and last)
+BUILDS = {
+    "ea": ("build_ea.h", "kEa", "the EA app build's decrypted image", "The EA app build", "EA build", ".didata", ".srdata"),
+    "steam2026": ("build_steam2026.h", "kSteam2026", "Steam's December 2026 build", "Steam's December 2026 build", "that build", ".rdata", "typeinfo"),
+    "ea2026": ("build_ea2026.h", "kEa2026", "the decrypted image of the EA app's December 2026 build", "The EA app's December 2026 build",
+               "that build", ".rdata", "typeinfo"),
+}
+OUT_NAME, PREFIX, MADE_FROM, TITLE, SHORT, VT_FIRST, VT_LAST = BUILDS[BUILD]
+OUT = os.path.join(PROJECT, "mod", OUT_NAME)
 ADDR = re.compile(r"\b0x(14[0-9a-fA-F]{7})(?:ull|ULL)?\b")
 cs = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
 
@@ -44,9 +67,10 @@ S, D = Steam(), Dump()
 fs = load("funcs_steam.pkl"); fst = [f[0] for f in fs]
 ok = load("verified_all.pkl")
 dataev = load("dataev.pkl")
+callev = load("callev.pkl") if BUILD != "ea" else {}   # hash_pairs.py
 
 # Bounds the mod compares pointers against (diagnostic logging only), from each build's section layout.
-RANGE = {
+RANGE_EA = {
     0x140000000: (0x140000000, "the exe's base, the same in both"),
     0x140001000: (0x140001000, "start of code, the same in both"),
     0x14307e400: (0x1430ebe00, "end of code: Steam .text1+.data2 end, EA .xdata+.sdata end"),
@@ -55,9 +79,24 @@ RANGE = {
     0x1459b0000: (0x1459b0000, "pointer-into-image upper bound; still above EA code and vtables"),
 }
 
+
+def range_2026(code_end, image_end):
+    """The December 2026 builds have plain layouts, so the loose bounds become the real ones."""
+    return {
+        0x140000000: (0x140000000, "the exe's base, the same in both"),
+        0x140001000: (0x140001000, "start of code, the same in both"),
+        0x14307e400: (code_end, "end of code: the end of the section 'ctr'"),
+        0x143000000: (0x143000000, "looks_vtable lower bound, as loose as in the 2020 build"),
+        0x146000000: (image_end, "looks_vtable upper bound: the end of the image"),
+        0x1459b0000: (image_end, "pointer-into-image upper bound: the end of the image"),
+    }
+
+
+RANGE = {"ea": RANGE_EA, "steam2026": range_2026(0x14307e400, 0x144dae000), "ea2026": range_2026(0x1430ece00, 0x144e68000)}[BUILD]
+
 # Functions the alignment missed or that EA rebuilt, checked by hand (2026-10-27, tools/ea_map/*.py and the notes in
 # work/ea/results/ea_site_map.tsv). Only the entry may be used for the last two: their bodies differ.
-HAND = {
+HAND_EA = {
     0x1418f2930: (0x1418f5f90, "same code (strict check, 16/16 targets agree); missed by the size alignment"),
     0x1412e5e50: (0x1412e8100, "same code (strict check, 38 targets agree, none disagree); missed by the size alignment"),
     0x14169cf00: (0x14169f090, "entry only: EA drops one member's SteamAPI_RegisterCallback, the rest alike"),
@@ -80,6 +119,20 @@ HAND = {
                                "(+0xa19), rebuilt functions (0xc53 / 0xc97 bytes) whose outside targets agree 63, "
                                "disagree 0 (eqtargets.py); the setter's three callers sit in the same order in both"),
 }
+# The December 2026 builds (checked 2026-12-17, tools/ea_map/nearest.py: the closest function in the whole exe).
+HAND = {"ea": HAND_EA, "steam2026": {
+    0x14168a8b0: (0x1417f26b0, "same size and code but for how it spots the method it has inlined: by the method's "
+                               "address, where 2020 compared the vtable (next closest 2% alike); 11 targets agree, none disagree"),
+}, "ea2026": {
+    # "as in 2021": the same instructions as the function build_ea.h gives for it, which has flown
+    0x1412d43d0: (0x1412dba80, "as in 2021 (145 of 145 instructions before its switch table); 11 targets agree, none disagree"),
+    0x1412df8a0: (0x1412e6c30, "entry only, as in 2021 (1,336 of 1,336 instructions before its switch table)"),
+    0x14168a8b0: (0x1417f6fb0, "same size and code but for how it spots the method it has inlined: by the method's "
+                               "address, where 2020 compared the vtable (next closest 3% alike); 11 targets agree, none disagree"),
+    0x14169cf00: (0x1418097f0, "entry only, as in 2021 (284 of 284 instructions); 24 targets agree, none disagree"),
+    0x1418fddfd: (0x1416f819e, "return address of EA's inventory reply's call to the presets setter 0x1416eaf90, checked to be "
+                               "that call; as in 2021 (823 of 823 instructions, the same offset)"),
+}}[BUILD]
 
 # Slots of the game's own import table (the protection wrappers fill it at start, so the PE import directory doesn't
 # list it): (dll, name or ordinal). The Steam slot's identity is read from the exe (an ordinal or a hint/name entry);
@@ -152,6 +205,14 @@ def ref(va):
     return (best + BASE, n) if n == sum(c.values()) else None
 
 
+def called(va):
+    """(address, calls): where the paired functions' direct calls to va go in the build, if they all agree."""
+    c = callev.get(va - BASE)
+    if not c: return None
+    (best, n), = c.most_common(1)
+    return (best + BASE, n) if n == sum(c.values()) else (None, dict(c))
+
+
 def map_code(va):
     f = func_of(va)
     if f and f[0] in ok: return ok[f[0]] + (va - BASE - f[0]) + BASE
@@ -203,6 +264,40 @@ def map_leaf(va):
     return None
 
 
+def masked(img, va, size=512):
+    """A leaf's bytes up to its first ret or tail jump, as [(bytes before the masked field, its length, bytes after)]."""
+    out = []
+    for ins in cs.disasm(img.read(va - BASE, size), va):
+        raw = bytes(ins.bytes); m = RIPD.search(ins.op_str); tail = ins.mnemonic == "jmp" and ins.size == 5
+        if m:
+            k = raw.rfind(struct.pack("<i", int(m.group(2), 16) * (1 if m.group(1) == "+" else -1)))
+            out.append((raw[:k], 4, raw[k + 4:]))
+        elif tail or (ins.mnemonic == "call" and ins.size == 5): out.append((raw[:1], 4, b""))
+        else: out.append((raw, 0, b""))
+        if ins.mnemonic in ("ret", "int3") or tail or (ins.mnemonic == "jmp" and "[" in ins.op_str and not jumps_past(img, va, ins)): return out
+    return None
+
+
+def jumps_past(img, va, at):
+    """Whether a jump earlier in the leaf lands after this instruction (so the function goes on)."""
+    for ins in cs.disasm(img.read(va - BASE, at.address - va), va):
+        if ins.mnemonic.startswith("j") and ins.op_str.startswith("0x") and int(ins.op_str, 16) > at.address: return True
+    return False
+
+
+def map_leaf_masked(va):
+    """A leaf map_leaf can't take (it branches, or is long): the paired functions before and after it must give the same
+    place, and the bytes there must be the same apart from relative fields."""
+    r = va - BASE
+    if func_of(va): return None
+    i = bisect.bisect_right(okk, r)
+    if i == 0 or i >= len(okk): return None
+    d = ok[okk[i - 1]] - okk[i - 1]
+    if ok[okk[i]] - okk[i] != d: return None
+    a = masked(S, va)
+    return va + d if a and a == masked(D, va + d) else None
+
+
 def shape(img, va, n=6):
     out = []
     for ins in cs.disasm(img.read(va - BASE, 96), va):
@@ -220,7 +315,7 @@ def same_shape(sva, eva, n=6):
 
 
 def map_any(va):
-    return map_code(va) or map_leaf(va)
+    return map_code(va) or map_leaf(va) or (map_leaf_masked(va) if BUILD != "ea" else None)
 
 
 def imports_ea():
@@ -252,6 +347,28 @@ def imports_ea():
     return out
 
 
+def imports_by_name():
+    """The slots by the names on disk: the 2026 exes' import address tables hold ordinals and hint/name entries until the
+    loader (or EA's wrapper) fills them. An ordinal is looked up in the run of slots that has the DLL's named imports."""
+    exe = {"steam2026": "steam_dec2026/steam_20261217.exe", "ea2026": "ea_dec2026/ea_20261217.exe"}[BUILD]
+    pe = PE(os.path.join(WORK, *exe.split("/")))
+    lo = next(s[1] for s in pe.sections if s[0] == ".rdata") + BASE
+    runs, run = [], []
+    for k in range(0x2000 // 8):
+        v = pe.q(lo + 8 * k)
+        if v and (v >> 63): run.append((lo + 8 * k, v & 0xFFFF))
+        elif v and 0 < v < 0x10000000 and (n := pe.cstr(BASE + v + 2, 1024)): run.append((lo + 8 * k, n))
+        elif not v: runs.append(run); run = []
+        else: break
+    mark = {"ws2_32.dll": "WSASocketW", "kernel32.dll": "EnterCriticalSection"}
+    out = {}
+    for steam, (dll, what, name) in IMPORTS.items():
+        hits = [a for r in runs if any(n == mark[dll] for _, n in r) for a, n in r if n in (what, name)]
+        if len(hits) != 1: sys.exit("import %s!%s: %d slots on disk" % (dll, name, len(hits)))
+        out[steam] = hits[0]
+    return out
+
+
 def steam_import(slot, what):
     v = q(S, slot)
     if isinstance(what, int): return v == (1 << 63) | what
@@ -260,19 +377,31 @@ def steam_import(slot, what):
 
 def resolve(lits):
     ssecs, esecs = sections(S), sections(D)
-    iat = imports_ea()
+    iat = imports_ea() if BUILD == "ea" else imports_by_name()
     table = {}
     vt_lits = [a for a in lits if a in (0x1433fa218, 0x1433fa240)]
     for a in sorted(lits):
         if a in RANGE: table[a] = RANGE[a][0], "range: " + RANGE[a][1]; continue
-        if a in HAND: table[a] = HAND[a][0], "code: " + HAND[a][1]; continue
+        if a in HAND:
+            c = called(a)
+            if c and c[0] != HAND[a][0]: sys.exit("%x: HAND says %x, but paired functions call it at %s" % (a, HAND[a][0], c))
+            table[a] = HAND[a][0], "code: " + HAND[a][1]; continue
         if a in IMPORTS:
             dll, what, name = IMPORTS[a]
             if not steam_import(a, what): sys.exit("%x is not %s!%s in the Steam exe" % (a, dll, name))
-            table[a] = iat[a], "import: %s!%s, by its address in the dump" % (dll.split(".")[0], name); continue
+            table[a] = iat[a], "import: %s!%s, by its %s" % (dll.split(".")[0], name, "address in the dump" if BUILD == "ea" else "entry on disk"); continue
         m = map_code(a)
+        if BUILD != "ea" and in_code(ssecs, a):
+            c = called(a)
+            if m is not None and c and c[0] != m: sys.exit("%x: mapped to %x, but paired functions call it at %s" % (a, m, c))
+            if m is None and c and c[0] and same_shape(a, c[0]):
+                table[a] = c[0], "call: %d call(s) from paired functions, all agreeing; same first instructions" % c[1]; continue
         if m is not None:
             table[a] = m, "code: verified function +0x%x" % (a - BASE - func_of(a)[0]); continue
+        if in_code(ssecs, a) and BUILD != "ea":
+            m = map_leaf_masked(a)
+            if m is not None:
+                table[a] = m, "leaf: same bytes but for relative fields, where the paired functions on both sides put it"; continue
         if in_code(ssecs, a):
             # a function with no unwind entry: find it in the mod's vtables
             for vt in vt_lits:
@@ -291,7 +420,7 @@ def resolve(lits):
             cands = ([e[0]] if e else []) + [x for x in data_guess(a) if not e or x != e[0]]
             hit = next((c for c in cands if type_name(D, c) == name), None)
             if hit is None: hit = search_type(a, name)
-            if hit is None: sys.exit("%x: ClassInfo %s not found in EA" % (a, name))
+            if hit is None: sys.exit("%x: ClassInfo %s not found in the build" % (a, name))
             table[a] = hit, "type: %s" % name; continue
         vt = resolve_vtable(a, required=False)
         if vt is not None:
@@ -374,7 +503,7 @@ def resolve_vtable(a, required=True):
 
 def _vt_region():
     secs = {n: (va, vs) for n, vs, va, ch in sections(D)}
-    lo = secs[".didata"][0]; hi = secs[".srdata"][0] + secs[".srdata"][1]
+    lo = secs[VT_FIRST][0]; hi = secs[VT_LAST][0] + secs[VT_LAST][1]
     return lo, D.read(lo, hi - lo)
 
 
@@ -414,13 +543,13 @@ def expects(table):
         sb = S.read(a - BASE, steal)
         if sb != src: sys.exit("%s: the source's expected bytes differ from the Steam exe" % name)
         eb = D.read(table[a][0] - BASE, steal)
-        if not relocatable(eb, table[a][0], a in REPLACED): sys.exit("%s: the EA bytes to steal are not whole, position-free instructions" % name)
+        if not relocatable(eb, table[a][0], a in REPLACED): sys.exit("%s: the build's bytes to steal are not whole, position-free instructions" % name)
         if eb != sb: out.append((a, eb, name))
     for a, n, what in CHECKS:
         sb, eb = S.read(a - BASE, n), D.read(table[a][0] - BASE, n)
         if eb != sb: out.append((a, eb, what))
     for at, n, target in REL_PATCHES:
-        if table[target][0] - (table[at][0] + n) != target - (at + n): sys.exit("%x: the patched jump's distance changes in EA" % at)
+        if table[target][0] - (table[at][0] + n) != target - (at + n): sys.exit("%x: the patched jump's distance changes in the build" % at)
     return out
 
 
@@ -428,6 +557,12 @@ def main():
     lits = literals()
     # targets of the relative patches must be mapped too
     lits |= {t for _, _, t in REL_PATCHES}
+    if ARGS.missing:
+        for a in sorted(lits):
+            try: resolve({a} | {v for v in lits if v in (0x1433fa218, 0x1433fa240)})
+            except SystemExit as e:
+                if str(e).startswith("%x" % a): print("missing", e)
+        return
     table = resolve(lits)
     exp = expects(table)
     pe = struct.unpack_from("<I", D.read(0, 0x40), 0x3C)[0]
@@ -435,18 +570,18 @@ def main():
     stamp, size = struct.unpack_from("<I", h, 8)[0], struct.unpack_from("<I", h, 24 + 56)[0]
     kinds = collections.Counter(v[1].split(":")[0] for v in table.values())
     with open(OUT, "w", newline="\n") as f:
-        f.write("// Generated by tools/gen_build_ea.py from the EA app build's decrypted image. Do not edit by hand.\n")
-        f.write("// The EA app build's address for every game address the mod names (by its Steam address), with the evidence;\n")
-        f.write("// and the bytes the mod expects at an address where the EA build's differ.\n")
+        f.write("// Generated by tools/gen_build_ea.py from %s. Do not edit by hand.\n" % MADE_FROM)
+        f.write("// %s's address for every game address the mod names (by its Steam address), with the evidence;\n" % TITLE)
+        f.write("// and the bytes the mod expects at an address where %s's differ.\n" % ("the EA build" if BUILD == "ea" else SHORT))
         f.write("// %s\n" % ", ".join("%s %d" % kv for kv in sorted(kinds.items())))
         f.write("#pragma once\n")
-        f.write("static const uint32_t kEaTimeDateStamp = 0x%08x, kEaSizeOfImage = 0x%08x;\n" % (stamp, size))
-        f.write("static const BuildAddr kEaAddrs[] = {\n")
+        f.write("static const uint32_t %sTimeDateStamp = 0x%08x, %sSizeOfImage = 0x%08x;\n" % (PREFIX, stamp, PREFIX, size))
+        f.write("static const BuildAddr %sAddrs[] = {\n" % PREFIX)
         for a in sorted(table):
             e, how = table[a]
             f.write("    { 0x%xull, 0x%xull },   // %s\n" % (a, e, how))
         f.write("};\n")
-        f.write("static const BuildExpect kEaExpect[] = {\n")
+        f.write("static const BuildExpect %sExpect[] = {\n" % PREFIX)
         for a, eb, what in exp:
             f.write("    { 0x%xull, %d, {%s} },   // %s\n" % (a, len(eb), ",".join("0x%02x" % x for x in eb), what))
         f.write("};\n")

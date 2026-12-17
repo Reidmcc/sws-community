@@ -5174,7 +5174,7 @@ static void resume_all(HANDLE* hs, int n) { for (int i = 0; i < n; i++) { Resume
 // DllMain). Once, first thing in DllMain.
 static void apply_build() {
     g_build = detect_build();
-    if (g_build != BUILD_EA) return;
+    if (g_build == BUILD_STEAM || g_build == BUILD_UNKNOWN) return;
 #ifdef SERVER
     for (uint64_t& v : kObsVt) v = G(v);
     for (uint64_t& v : kObsCi) v = G(v);
@@ -5183,7 +5183,7 @@ static void apply_build() {
     for (Site& s : g_sites) { memcpy(s.expect, expect_bytes(s.addr, s.expect, s.steal), s.steal); s.addr = G(s.addr); }
 }
 
-// The EA app's build is encrypted on disk: its wrapper decrypts the code on the main thread, after the DLL has loaded
+// The EA app's builds are encrypted on disk: its wrapper decrypts the code on the main thread, after the DLL has loaded
 // (about a second in), checks it, gets the licence and then starts the game (about five seconds in, 2026-10-27). Until
 // then the hooks wait; waiting is not a failure.
 static const DWORD kEaCodeWaitMs = 120000;
@@ -5244,7 +5244,7 @@ static Inst install(bool report = true) {
         VirtualProtect((void*)s.addr, s.steal, old, &old);
         FlushInstructionCache(GetCurrentProcess(), (void*)s.addr, s.steal);
         if (g_build == BUILD_STEAM) status("hooked %s (stole %u bytes)", s.name, s.steal);
-        else status("hooked %s at %llx in the %s build (stole %u bytes)", s.name, s.addr, build_name(), s.steal);
+        else status("hooked %s at %llx (%s; stole %u bytes)", s.name, s.addr, build_name(), s.steal);
     }
 #ifdef SERVER
     if (ok && g_forceLocal) patch_backend_local();
@@ -5315,7 +5315,7 @@ static volatile LONG g_hooked;
 // Installs the hooks, retrying while a thread sits inside a patch range. In test builds it also waits (up to 10 s)
 // for the stand-in code to be planted, since a test target maps it after the DLL loads.
 static void install_retrying() {
-    if (g_build == BUILD_EA) {
+    if (build_is_ea()) {
         // The wrapper checks the decrypted code before it starts the game, and stalls for good if our patches are in it
         // (2026-10-27: hooked as soon as the code appeared, it never asked for its licence). Its last step before the
         // game's own code runs is filling the game's import table, so wait for that too; the game's start-up then takes
@@ -5345,7 +5345,7 @@ static void install_retrying() {
         Sleep(50);
     }
     status(g_hooked ? "all hooks installed; logging" : "NOT HOOKED; probe idle (game unaffected)");
-    if (g_buildMisses) status("WARNING: %ld game addresses missing from the %s build's table (build_ea.h is older than the source)", g_buildMisses, build_name());
+    if (g_buildMisses) status("WARNING: %ld game addresses missing from this build's table (%s): mod/build_*.h is older than the source", g_buildMisses, build_name());
 }
 
 static DWORD WINAPI worker(LPVOID) {
@@ -5396,8 +5396,8 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID) {
             setup();
             const uint8_t* b = (const uint8_t*)GetModuleHandleW(nullptr);
             const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)(b + ((const IMAGE_DOS_HEADER*)b)->e_lfanew);
-            status("NOT HOOKING: this game exe (time stamp %08lx, image size %08lx) is neither the Steam build nor the EA app "
-                   "build the mod knows. The game runs without the mod. sws_check.exe reports what this copy is.",
+            status("NOT HOOKING: this game exe (time stamp %08lx, image size %08lx) isn't a version of the game this mod "
+                   "knows. The game runs without the mod. sws_check.exe reports what this copy is.",
                    nt->FileHeader.TimeDateStamp, nt->OptionalHeader.SizeOfImage);
             return TRUE;
         }
@@ -5407,7 +5407,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID) {
         // is still encrypted here and is decrypted on this thread once we return, so it is hooked from the worker
         // thread instead, when the wrapper starts the game.
         setup();
-        if (g_build == BUILD_EA) status("EA app build: waiting for its wrapper to start the game before hooking");
+        if (build_is_ea()) status("EA app build: waiting for its wrapper to start the game before hooking");
         else if (install() == I_OK) { g_hooked = 1; status("hooked synchronously at load"); }
 #ifdef SERVER
         install_socket_wrappers();
