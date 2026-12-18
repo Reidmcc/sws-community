@@ -176,9 +176,13 @@ static void ea_offer_for(const wchar_t* content, const wchar_t* ini, EaOfferChoi
 // The line that says which offer an EA app copy is started under. The settings app reads the offer and the content id
 // from it (EaRefusal.Named in app/Core.cs), so a start and --show-ea-offer print it through this one function, and the
 // stand-in script feeds the real line to the app's test tool. The notes follow it.
-static void print_ea_copy(const wchar_t* content, const EaOfferChoice* choice, const wchar_t* code) {
+// The game as updated in December 2026 starts whichever offer is named (flown 2026-12-17: the EA app found no entitlement
+// for it, and the game ran), so for that one the notes are left out and a line says so instead, which also tells the
+// settings app not to take a quick quit for a refused licence (EaRefusal.Named).
+static void print_ea_copy(const wchar_t* content, const EaOfferChoice* choice, const wchar_t* code, bool offerMatters = true) {
     char why[400], note[900]; ea_offer_why(choice, why, sizeof why); ea_offer_note(choice, note, sizeof note);
-    wprintf(L"EA app copy: content %ls, offer %hs (%hs), today's launch code %ls.\n%hs", content, choice->offer, why, code, note);
+    wprintf(L"EA app copy: content %ls, offer %hs (%hs), today's launch code %ls.\n%hs", content, choice->offer, why, code,
+            offerMatters ? note : "This version of the game doesn't close over the offer named.\n");
 }
 // The environment the EA app gives the game, set on this process so the game inherits it. The content id is the
 // install's own (__Installer\installerdata.xml). The offer id is the one the account holds the game under, which
@@ -211,7 +215,8 @@ static void set_ea_environment(const wchar_t* target, bool show = false) {
         {L"EALaunchEnv", L"production"}, {L"EALaunchOfflineMode", L"false"}, {L"EAOnErrorExitRetCode", L"1"},
     };
     for (auto& v : vars) SetEnvironmentVariableW(v[0], v[1]);
-    print_ea_copy(content, &choice, code);
+    const GameBuild b = exe_build(target);
+    print_ea_copy(content, &choice, code, !(b != BUILD_UNKNOWN && kBuilds[b].current));
     if (show) for (auto& v : vars) wprintf(L"  %ls=%ls\n", v[0], v[1]);
 }
 
@@ -297,10 +302,15 @@ static int run(int argc, wchar_t** argv) {
                 L"Start the EA app, sign in, and run this again. Nothing was started.\n");
         return 1;
     }
-    if (!ea) {   // a direct Steam launch needs steam_appid.txt in the game folder (Test 0); warn, never create it ourselves
+    // Started directly, Steam's copy has to be told which game it is. Steam's own library takes that from the environment,
+    // or from a steam_appid.txt in the game folder; so it goes in the environment the game inherits, and the folder needs
+    // nothing (flown 2026-12-17 without the file). The exe from before the update may also want the file (its protection
+    // checked how it was started; the environment alone wasn't tried on it), so there a missing one still gets a note.
+    if (!ea) { SetEnvironmentVariableW(L"SteamAppId", L"1222730"); SetEnvironmentVariableW(L"SteamGameId", L"1222730"); }
+    if (!ea && exeBuild != BUILD_UNKNOWN && !kBuilds[exeBuild].current) {
         wchar_t appid[MAX_PATH]; wcscpy_s(appid, target); wchar_t* as = wcsrchr(appid, L'\\');
         if (as) { wcscpy_s(as + 1, MAX_PATH - (as + 1 - appid), L"steam_appid.txt");
-                  if (!file_exists(appid)) wprintf(L"Note: %ls is missing. A direct launch usually needs it (one line: 1222730). See the README.\n", appid); }
+                  if (!file_exists(appid)) wprintf(L"Note: %ls is missing. The game from before its December 2026 update usually needs it (one line: 1222730).\n", appid); }
     }
 
     {   // join mode with the README's placeholder still in place: refuse, with the fix

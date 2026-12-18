@@ -1553,6 +1553,11 @@ int main() {
         check(notBefore && notBeforeUp && started && g_asStarted == 1,
               "auto-start: once the main menu and EA's loadouts are in, the local custom match starts on the menus' own manager (Solo route, the host's map), once");
     }
+    {   // the launcher tells a Steam copy which game it is through the environment, in place of a steam_appid.txt
+        char id[16] = "", gid[16] = "";
+        GetEnvironmentVariableA("SteamAppId", id, sizeof id); GetEnvironmentVariableA("SteamGameId", gid, sizeof gid);
+        check(!strcmp(id, "1222730") && !strcmp(gid, "1222730"), "the launcher passes Steam's app id in the environment");
+    }
     {   // ruleset: the hook mixes the rules.ini ruleset id into the protocol version
         typedef uint32_t(__fastcall* tinit_fn)(uint64_t, uint64_t, uint32_t, uint32_t);
         uint32_t got = ((tinit_fn)0x140d7bb70)(0, 0, 0x1111, 0x00a0b0c0);

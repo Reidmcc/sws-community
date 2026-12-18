@@ -40,9 +40,9 @@ Before you start (please read)
 - The game still signs in to EA's account services. Loading a mod into it carries some risk to your EA account. We think
   it is low (anti-cheat isn't running, and the mod keeps the game off matchmaking and EA's game servers), but nobody can
   promise it is zero. It's your call.
-- Nothing in your game folder is changed. A Steam copy needs a steam_appid.txt you add yourself (below), which you can
-  delete any time; the EA app's copy needs nothing there.
-- To remove the mod: delete this folder (and, for a Steam copy, steam_appid.txt from the game folder).
+- Nothing in your game folder is changed, and you don't need to add anything to it. (Older releases asked Steam players
+  to add a steam_appid.txt there. It isn't needed any more with the updated game; you can delete it.)
+- To remove the mod: delete this folder.
 - Antivirus: Windows Defender may flag the mod as Trojan:Win32/Wacatac.H!ml and remove sws_server.dll. It's a false
   positive (a machine-learning guess at what the launcher does: start your game and load the mod's DLL into it), and
   it's being reported to Microsoft. The source is public, and the release page lists each file's SHA-256 hash. If
@@ -52,9 +52,7 @@ Before you start (please read)
 
 One-time setup
 --------------
-1. Steam copy only: in your game folder (right-click Squadrons > Manage > Browse local files), create a text file
-   named steam_appid.txt containing just:  1222730
-   Have both a Steam copy and an EA app copy? Choose one under Game copy in sws_settings.exe's Play page. Starting
+1. Have both a Steam copy and an EA app copy? Choose one under Game copy in sws_settings.exe's Play page. Starting
    sws_launch.exe by itself uses Steam's; to make it use the other, create launch.ini beside it with these two lines
    (your path may differ):
        [launch]

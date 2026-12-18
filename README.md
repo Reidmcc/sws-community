@@ -102,9 +102,9 @@ EA app licenses it.
 - **Account risk:** the game still signs in to EA's account services in this mode. Loading a DLL into it carries some
   risk to your EA account. We think it is low (anti-cheat isn't running, and the mod keeps the game off matchmaking and
   EA's game servers), but nobody can promise it is zero. It's your call.
-- **Nothing in the game folder is changed.** A Steam copy needs a `steam_appid.txt` you add yourself (one line:
-  `1222730`) for a direct launch; delete it any time. The EA app's copy needs nothing there. With both copies installed,
-  choose one under Game copy in the settings app's Play page; the launcher on its own uses Steam's unless `launch.ini`
+- **Nothing in the game folder is changed,** and nothing has to be added to it. Through v0.8.2 a Steam copy needed a
+  `steam_appid.txt` there; the launcher now passes the app id to the game itself. (A Steam copy from before the December
+  2026 update may still want the file, one line: `1222730`.) With both copies installed, choose one under Game copy in the settings app's Play page; the launcher on its own uses Steam's unless `launch.ini`
   beside it names the other (`[launch]`, `game=<path to the exe>`).
 
 ## Playing

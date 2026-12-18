@@ -279,6 +279,9 @@ if [ -f "$B/sws_check.exe" ]; then
     R=$(closed start_4097.txt report_two.txt 2026-01-11T10:06:00Z); expect "no popup for a refusal older than the start" "$R" "(no popup)"
     R=$(closed start_3112.txt report_two.txt 2026-01-11T10:04:50Z); expect "no popup where the start named another offer" "$R" "(no popup)"
     R=$(closed start_steam.txt report_two.txt 2026-01-11T10:04:50Z); expect "no popup for a Steam start" "$R" "(no popup: the start names no EA offer)"
+    { cat "$EAL/start_4097.txt"; echo "This version of the game doesn't close over the offer named."; } > "$EAL/start_4097_2026.txt"
+    R=$(closed start_4097_2026.txt report_two.txt 2026-01-11T10:04:50Z); expect "no popup on the updated game, which runs whichever offer is named" "$R" "(no popup: the start names no EA offer)"
+    grep -qF "This version of the game doesn't close over the offer named." "$HERE/sws_launch.cpp" || { echo "FAIL  the launcher no longer prints the line the app looks for"; STATUS=1; }
     if [ "$LOK" = 1 ]; then echo "PASS  the settings app's popup for a start the EA app refused: its reason and next step, and none where it doesn't apply"
     else echo "FAIL  the settings app's popup text for a refused start"; STATUS=1; fi
 else echo "FAIL  build\\sws_check.exe is missing"; STATUS=1; fi
